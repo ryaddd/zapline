@@ -43,6 +43,8 @@ struct ChannelRow: View {
     @EnvironmentObject private var model: AppModel
     let channel: Channel
     let now: Date
+    /// Dans la liste posée sur la vidéo, il n'y a pas la place pour la suite du programme ni l'étoile.
+    var isCompact = false
     let play: () -> Void
 
     var body: some View {
@@ -69,7 +71,7 @@ struct ChannelRow: View {
                     }
                     Spacer(minLength: 0)
                     #if os(macOS)
-                    if let next = airing.next, airing.now != nil {
+                    if !isCompact, let next = airing.next, airing.now != nil {
                         Text("\(next.start.clock)  \(next.title)").font(.subheadline).foregroundStyle(Theme.secondary)
                             .lineLimit(1).frame(width: 240, alignment: .leading)
                     }
@@ -78,7 +80,7 @@ struct ChannelRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            FavoriteButton(id: channel.id)
+            if !isCompact { FavoriteButton(id: channel.id) }
         }
         .padding(.horizontal, 8).padding(.vertical, 7)
     }

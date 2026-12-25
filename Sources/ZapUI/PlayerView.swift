@@ -7,8 +7,12 @@ struct PlayerView: View {
     @StateObject private var controller = PlayerController()
     @State private var showControls = true
     @State private var showChannels = false
+    /// Catégorie choisie dans la liste ; sinon celle de la chaîne en cours.
+    @State private var panelGroup: String?
     @State private var hideTask: Task<Void, Never>?
     @State private var scrubbing: Double?
+    /// Pour les captures automatiques.
+    @State private var keepsControls = false
     let item: PlayItem
 
     var body: some View {
@@ -22,7 +26,7 @@ struct PlayerView: View {
                     zap(drag.translation.height < 0 ? 1 : -1)
                 })
             if showControls { controls.transition(.opacity) }
-            if showChannels { channelPanel.transition(.move(edge: .leading)) }
+            if showChannels { channelPanel.transition(.opacity) }
             shortcuts
         }
         .background(Color.black.ignoresSafeArea())
@@ -34,10 +38,14 @@ struct PlayerView: View {
             controller.open(item)
             keepAwake(true)
             reveal()
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-demoListe") { togglePanel() }
+            if ProcessInfo.processInfo.arguments.contains("-demoCommandes") { keepsControls = true }
+            #endif
         }
         .onChange(of: item) { new in
             controller.open(new)
-            reveal()
+            if !showChannels { reveal() }
         }
         .onChange(of: controller.notice) { notice in
             guard notice != nil else { return }
@@ -84,22 +92,24 @@ struct PlayerView: View {
                 if item.isLive { liveInfo } else { scrubber }
                 HStack(spacing: 4) {
                     if item.isLive {
-                        button("list.bullet", "Liste des chaînes") { withAnimation { showChannels = true } }
                         button("chevron.up", "Chaîne suivante") { zap(1) }
                         button("chevron.down", "Chaîne précédente") { zap(-1) }
+                        #if os(macOS)
                         button("arrow.uturn.backward", "Dernière chaîne regardée") { previousChannel() }
+                        #endif
                     } else {
                         button("gobackward.10", "Reculer de 10 secondes") { controller.skip(-10) }
                     }
                     button(controller.phase == .playing ? "pause.fill" : "play.fill", "Lecture ou pause") { controller.togglePlay() }
                     if !item.isLive { button("goforward.30", "Avancer de 30 secondes") { controller.skip(30) } }
                     Spacer()
-                    if item.isLive {
+                    if item.isLive, showsRecordButton {
                         button(controller.isRecording ? "stop.circle.fill" : "record.circle", controller.isRecording ? "Arrêter l'enregistrement" : "Enregistrer") {
                             controller.toggleRecording()
                         }
                         .foregroundStyle(controller.isRecording ? .red : .white)
                     }
+                    if item.channel != nil { channelsButton }
                     button(controller.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill", "Couper le son") { controller.isMuted.toggle() }
                     tracksMenu
                 }
@@ -107,6 +117,14 @@ struct PlayerView: View {
             .padding(14)
             .background(LinearGradient(colors: [.clear, .black.opacity(0.9)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
         }
+    }
+
+    private var showsRecordButton: Bool {
+        #if os(macOS)
+        true
+        #else
+        controller.isRecording
+        #endif
     }
 
     @ViewBuilder private var liveInfo: some View {
@@ -178,6 +196,13 @@ struct PlayerView: View {
                     }
                 }
             }
+            #if os(iOS)
+            // Pas la place pour ces boutons dans la barre de l'iPhone.
+            if item.isLive {
+                Button("Dernière chaîne regardée") { previousChannel() }
+                if !controller.isRecording { Button("Enregistrer") { controller.toggleRecording() } }
+            }
+            #endif
             Picker("Image", selection: $controller.fit) {
                 ForEach(VideoFit.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
@@ -210,25 +235,81 @@ struct PlayerView: View {
 
     // MARK: - Liste des chaînes par-dessus la vidéo
 
+    /// À droite en paysage, en bas en portrait : la vidéo reste visible pendant qu'on choisit.
     private var channelPanel: some View {
-        HStack(spacing: 0) {
-            ScrollViewReader { proxy in
+        GeometryReader { proxy in
+            let isTall = proxy.size.height > proxy.size.width
+            Color.black.opacity(0.001).onTapGesture { togglePanel() }
+            channelList
+                .frame(width: isTall ? proxy.size.width : min(380, proxy.size.width * 0.5),
+                       height: isTall ? proxy.size.height * 0.36 : proxy.size.height)
+                .background(Theme.background.opacity(0.94).ignoresSafeArea())
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isTall ? .bottom : .trailing)
+        }
+    }
+
+    private var channelList: some View {
+        let group = panelGroup ?? item.channel?.group ?? AppModel.allGroup
+        let list = model.channels(in: group)
+        return VStack(spacing: 0) {
+            HStack {
+                Menu {
+                    ForEach(model.channelCategories) { category in
+                        Button { panelGroup = category.name } label: { trackLabel(category.name, category.name == group) }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(group).font(.headline).lineLimit(1)
+                        Image(systemName: "chevron.up.chevron.down").font(.caption)
+                    }
+                }
+                .menuIndicator(.hidden)
+                #if os(macOS)
+                .menuStyle(.borderlessButton)
+                #endif
+                .accessibilityLabel("Catégorie : \(group)")
+                Spacer()
+                Button { togglePanel() } label: { Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).accessibilityLabel("Fermer la liste")
+            }
+            .padding(.leading, 16).padding(.trailing, 4)
+            ScrollViewReader { scroll in
                 ScrollView {
                     LazyVStack(spacing: 0) {
-                        ForEach(zapList) { channel in
-                            ChannelRow(channel: channel, now: Date()) { model.play(channel, in: zapList) }
-                                .background(channel.id == item.id ? Theme.accent.opacity(0.25) : .clear, in: RoundedRectangle(cornerRadius: 8))
+                        ForEach(list) { channel in
+                            ChannelRow(channel: channel, now: Date(), isCompact: true) { model.play(channel, in: list) }
+                                .background(channel.id == item.channel?.id ? Theme.accent.opacity(0.28) : .clear, in: RoundedRectangle(cornerRadius: 8))
                                 .id(channel.id)
                         }
                     }
-                    .padding(8)
+                    .padding(.horizontal, 8).padding(.bottom, 16)
                 }
-                .onAppear { proxy.scrollTo(item.id, anchor: .center) }
+                .onAppear { if let id = item.channel?.id { scroll.scrollTo(id, anchor: .center) } }
+                .id(group)
             }
-            .frame(maxWidth: 380)
-            .background(Theme.background.opacity(0.94).ignoresSafeArea())
-            Color.black.opacity(0.001).onTapGesture { withAnimation { showChannels = false } }
         }
+    }
+
+    private func togglePanel() {
+        panelGroup = nil
+        withAnimation(.easeOut(duration: 0.2)) { showChannels.toggle() }
+        if showChannels { hide() } else { reveal() }
+    }
+
+    private var channelsButton: some View {
+        Button { togglePanel() } label: {
+            ViewThatFits(in: .horizontal) {
+                Label("Chaînes", systemImage: "list.bullet").fixedSize().padding(.horizontal, 14)
+                Image(systemName: "list.bullet").frame(width: 44)
+            }
+            .font(.headline)
+            .frame(height: 40)
+            .background(.white.opacity(0.18), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Chaînes de la catégorie")
+        .help("Chaînes de la catégorie")
     }
 
     // MARK: - Zapping
@@ -253,11 +334,11 @@ struct PlayerView: View {
             Button("") { controller.togglePlay(); reveal() }.keyboardShortcut(.space, modifiers: [])
             Button("") { zap(1) }.keyboardShortcut(.upArrow, modifiers: [])
             Button("") { zap(-1) }.keyboardShortcut(.downArrow, modifiers: [])
-            Button("") { item.isLive ? withAnimation { showChannels.toggle() } : controller.skip(-10) }.keyboardShortcut(.leftArrow, modifiers: [])
+            Button("") { item.channel != nil ? togglePanel() : controller.skip(-10) }.keyboardShortcut(.leftArrow, modifiers: [])
             Button("") { item.isLive ? previousChannel() : controller.skip(30) }.keyboardShortcut(.rightArrow, modifiers: [])
             Button("") { controller.isMuted.toggle() }.keyboardShortcut("m", modifiers: [])
             Button("") { toggleFullScreen() }.keyboardShortcut("f", modifiers: [])
-            Button("") { if showChannels { showChannels = false } else { model.playing = nil } }.keyboardShortcut(.escape, modifiers: [])
+            Button("") { if showChannels { togglePanel() } else { model.playing = nil } }.keyboardShortcut(.escape, modifiers: [])
         }
         .buttonStyle(.plain)
         .frame(width: 0, height: 0)
@@ -285,7 +366,7 @@ struct PlayerView: View {
         hideTask = Task {
             try? await Task.sleep(nanoseconds: 5_000_000_000)
             // On garde les commandes tant que rien ne joue.
-            if !Task.isCancelled, controller.phase == .playing { hide() }
+            if !Task.isCancelled, controller.phase == .playing, !keepsControls { hide() }
         }
     }
 
