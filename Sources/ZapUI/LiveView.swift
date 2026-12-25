@@ -8,8 +8,7 @@ struct LiveView: View {
 
     var body: some View {
         let list = model.channels(in: group)
-        VStack(spacing: 0) {
-            GroupChips(groups: model.visibleChannelGroups, selection: $group).padding(.vertical, 6)
+        CategoryLayout(categories: model.channelCategories, selection: $group) {
             if list.isEmpty {
                 EmptyState(icon: "tv.slash", title: "Aucune chaîne ici", message: emptyMessage)
             } else {

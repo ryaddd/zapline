@@ -279,6 +279,14 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(library.favorites, ["y"])
     }
 
+    func testLibraryFromFirstVersionIsStillReadable() throws {
+        let old = #"{"favorites":["a"],"recentChannels":["b"],"progress":{},"hiddenGroups":["G"]}"#
+        let library = try JSONDecoder().decode(UserLibrary.self, from: Data(old.utf8))
+        XCTAssertEqual(library.favorites, ["a"])
+        XCTAssertEqual(library.hiddenGroups, ["G"])
+        XCTAssertTrue(library.startedEpisodes.isEmpty)
+    }
+
     func testDiskRoundTrip() throws {
         let store = try DiskStore(folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
         defer { try? FileManager.default.removeItem(at: store.folder) }

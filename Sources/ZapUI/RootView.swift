@@ -3,18 +3,19 @@ import SwiftUI
 import ZapCore
 
 enum Section: String, CaseIterable, Identifiable {
-    case live = "Direct", guide = "Guide TV", movies = "Films", series = "Séries", search = "Recherche"
-    case mosaic = "Mosaïque", settings = "Réglages"
+    case home = "Accueil", live = "Direct", guide = "Guide TV", movies = "Films", series = "Séries", search = "Recherche"
+    case downloads = "Téléchargements", settings = "Réglages"
 
     var id: String { rawValue }
     var icon: String {
         switch self {
+        case .home: return "house"
         case .live: return "tv"
         case .guide: return "calendar"
         case .movies: return "film"
         case .series: return "rectangle.stack"
         case .search: return "magnifyingglass"
-        case .mosaic: return "rectangle.split.2x2"
+        case .downloads: return "arrow.down.circle"
         case .settings: return "gearshape"
         }
     }
@@ -22,14 +23,22 @@ enum Section: String, CaseIterable, Identifiable {
 
 public struct RootView: View {
     @StateObject private var model = AppModel()
-    @State private var section: Section? = .live
+    @ObservedObject private var downloads = DownloadManager.shared
+    @State private var section: Section? = .home
+    /// Écrans ouverts par-dessus l'accueil sur iPhone, où la barre du bas n'a que cinq places.
+    @State private var homePath: [Section] = []
 
     public init() {
         #if DEBUG
         // Les captures automatiques choisissent leur écran : `-ecran=Guide TV`.
         // En un seul mot : sur Mac, un argument sans tiret est pris pour un document à ouvrir.
         if let argument = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("-ecran=") }) {
-            _section = State(initialValue: Section(rawValue: String(argument.dropFirst(7))) ?? .live)
+            let wanted = Section(rawValue: String(argument.dropFirst(7))) ?? .home
+            #if os(iOS)
+            if [.guide, .search, .settings].contains(wanted) { _homePath = State(initialValue: [wanted]) } else { _section = State(initialValue: wanted) }
+            #else
+            _section = State(initialValue: wanted)
+            #endif
         }
         #endif
     }
@@ -50,6 +59,7 @@ public struct RootView: View {
         #endif
         .overlay(alignment: .bottom) { status }
         .environmentObject(model)
+        .environmentObject(downloads)
         .preferredColorScheme(.dark)
         .tint(Theme.accent)
         .task { await model.start() }
@@ -79,40 +89,55 @@ public struct RootView: View {
             List(Section.allCases, selection: $section) { Label($0.rawValue, systemImage: $0.icon).tag($0) }
                 .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 240)
         } detail: {
-            NavigationStack { screen(section ?? .live) }.id(section)
+            NavigationStack { screen(section ?? .home) }.id(section)
         }
         .toolbar(model.playing == nil ? .automatic : .hidden, for: .windowToolbar)
         #else
-        TabView(selection: Binding(get: { section ?? .live }, set: { section = $0 })) {
-            ForEach([Section.live, .guide, .movies, .series, .search]) { item in
+        TabView(selection: Binding(get: { section ?? .home }, set: { section = $0 })) {
+            NavigationStack(path: $homePath) {
+                screen(.home).navigationDestination(for: Section.self) { screen($0) }
+            }
+            .tabItem { Label(Section.home.rawValue, systemImage: Section.home.icon) }
+            .tag(Section.home)
+            ForEach([Section.live, .movies, .series, .downloads]) { item in
                 NavigationStack { screen(item) }
-                    .tabItem { Label(item.rawValue, systemImage: item.icon) }
+                    .tabItem { Label(item == .downloads ? "Hors ligne" : item.rawValue, systemImage: item.icon) }
                     .tag(item)
             }
         }
         #endif
     }
 
+    private func open(_ target: Section) {
+        #if os(iOS)
+        if [.guide, .search, .settings].contains(target) { return homePath.append(target) }
+        #endif
+        section = target
+    }
+
     @ViewBuilder private func screen(_ section: Section) -> some View {
         Group {
             switch section {
+            case .home: HomeView(open: open)
             case .live: LiveView()
             case .guide: GuideView()
             case .movies: MoviesView()
             case .series: SeriesListView()
             case .search: SearchView()
-            case .mosaic: MosaicView()
+            case .downloads: DownloadsView()
             case .settings: SettingsView()
             }
         }
-        .navigationTitle(section.rawValue)
+        .navigationTitle(section == .home ? "Zapline" : section.rawValue)
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(section == .home ? .large : .inline)
+        #endif
         .background(Theme.background)
         #if os(iOS)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                if section == .live {
-                    NavigationLink { SettingsView().navigationTitle("Réglages") } label: { Image(systemName: "gearshape") }
-                        .accessibilityLabel("Réglages")
+                if section == .home {
+                    Button { homePath.append(.settings) } label: { Image(systemName: "gearshape") }.accessibilityLabel("Réglages")
                 }
             }
         }

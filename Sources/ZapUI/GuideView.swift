@@ -19,8 +19,8 @@ struct GuideView: View {
     private let span: TimeInterval = 3 * 3600
     private let columnWidth: CGFloat = 170
     #else
-    private let span: TimeInterval = 90 * 60
-    private let columnWidth: CGFloat = 84
+    private let span: TimeInterval = 60 * 60
+    private let columnWidth: CGFloat = 66
     #endif
     private let rowHeight: CGFloat = 62
 
@@ -32,27 +32,28 @@ struct GuideView: View {
 
     var body: some View {
         let list = model.channels(in: group)
-        VStack(spacing: 0) {
-            GroupChips(groups: model.visibleChannelGroups, selection: $group).padding(.vertical, 6)
-            controls
-            if model.guide.isEmpty {
-                EmptyState(icon: "calendar.badge.exclamationmark", title: "Pas de guide TV",
-                           message: "Ta source n'en fournit pas, ou il est en cours de chargement. Tu peux ajouter une adresse XMLTV en ajoutant la source.")
-            } else {
-                ruler
-                TimelineView(.periodic(from: .now, by: 60)) { context in
-                    ScrollView {
-                        LazyVStack(spacing: 3) {
-                            ForEach(list) { row($0, list: list, now: context.date) }
+        CategoryLayout(categories: model.channelCategories, selection: $group) {
+            VStack(spacing: 0) {
+                controls
+                if model.guide.isEmpty {
+                    EmptyState(icon: "calendar.badge.exclamationmark", title: "Pas de guide TV",
+                               message: "Ta source n'en fournit pas, ou il est en cours de chargement. Tu peux ajouter une adresse XMLTV en ajoutant la source.")
+                } else {
+                    ruler
+                    TimelineView(.periodic(from: .now, by: 60)) { context in
+                        ScrollView {
+                            LazyVStack(spacing: 3) {
+                                ForEach(list) { row($0, list: list, now: context.date) }
+                            }
+                            .padding(.bottom, 24)
                         }
-                        .padding(.bottom, 24)
+                        .id(group)
                     }
-                    .id(group)
+                    .simultaneousGesture(DragGesture(minimumDistance: 40).onEnded { drag in
+                        guard abs(drag.translation.width) > abs(drag.translation.height) * 1.5 else { return }
+                        move(drag.translation.width < 0 ? span / 2 : -span / 2)
+                    })
                 }
-                .simultaneousGesture(DragGesture(minimumDistance: 40).onEnded { drag in
-                    guard abs(drag.translation.width) > abs(drag.translation.height) * 1.5 else { return }
-                    move(drag.translation.width < 0 ? span / 2 : -span / 2)
-                })
             }
         }
         .sheet(item: $selected) { ProgrammeSheet(channel: $0.channel, programme: $0.programme).environmentObject(model) }
@@ -67,8 +68,8 @@ struct GuideView: View {
             control("chevron.left.2", "Jour précédent") { move(-86_400) }
             control("chevron.left", "Plus tôt") { move(-span / 2) }
             Button { withAnimation { start = Self.roundedNow() } } label: {
-                Text(start.formatted(.dateTime.weekday(.wide).day().month())).font(.subheadline.weight(.semibold))
-                    .frame(minWidth: 150, minHeight: 40)
+                Text(start.formatted(.dateTime.weekday(columnWidth > 100 ? .wide : .abbreviated).day().month())).font(.subheadline.weight(.semibold))
+                    .frame(minWidth: columnWidth > 100 ? 150 : 88, minHeight: 40)
             }
             .buttonStyle(.plain)
             .accessibilityHint("Revenir à maintenant")
@@ -79,7 +80,7 @@ struct GuideView: View {
     }
 
     private func control(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: icon).frame(width: 40, height: 40).contentShape(Rectangle()) }
+        Button(action: action) { Image(systemName: icon).frame(width: columnWidth > 100 ? 40 : 34, height: 40).contentShape(Rectangle()) }
             .buttonStyle(.plain)
             .accessibilityLabel(label)
     }
@@ -101,7 +102,7 @@ struct GuideView: View {
         HStack(spacing: 6) {
             Button { model.play(channel, in: list) } label: {
                 HStack(spacing: 8) {
-                    ChannelLogo(channel: channel, size: 40)
+                    ChannelLogo(channel: channel, size: columnWidth > 100 ? 40 : 34)
                     #if os(macOS)
                     Text(channel.name).font(.subheadline.weight(.medium)).lineLimit(2)
                     Spacer(minLength: 0)

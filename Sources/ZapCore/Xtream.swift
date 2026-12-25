@@ -116,7 +116,8 @@ public struct XtreamClient: Sendable {
             guard let id = string(item["series_id"]), let name = string(item["name"]) else { continue }
             catalog.series.append(Series(
                 id: "\(prefix)/series/\(id)", sourceID: sourceID, title: name, poster: link(item["cover"]),
-                group: group(item, seriesNames), plot: string(item["plot"]), rating: rating(item["rating"]), xtreamID: id))
+                group: group(item, seriesNames), plot: string(item["plot"]), rating: rating(item["rating"]),
+                updatedAt: date(item["last_modified"]), xtreamID: id))
         }
         return catalog
     }
@@ -197,7 +198,7 @@ private func link(_ value: Any?) -> URL? { string(value).flatMap(M3UParser.makeU
 public enum HTTP {
     public static let userAgent = "Zapline/1.0"
 
-    static func request(_ url: URL) -> URLRequest {
+    public static func request(_ url: URL) -> URLRequest {
         var request = URLRequest(url: url, timeoutInterval: 60)
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         return request

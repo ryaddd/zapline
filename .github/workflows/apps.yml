@@ -46,7 +46,9 @@ jobs:
             xcrun simctl spawn "$ID" launchctl list | grep -q fr.zapline.app
           }
           photo accueil
-          photo direct -demo
+          photo maison -demo
+          photo direct -demo -ecran=Direct
+          photo telechargements -demo "-ecran=Téléchargements"
           photo guide -demo "-ecran=Guide TV"
           photo films -demo -ecran=Films
           photo lecteur -demo -demoPlayer
@@ -97,13 +99,6 @@ jobs:
         with:
           name: Zapline-Mac
           path: Zapline-Mac.zip
-      - name: Mettre à jour le lien de téléchargement fixe
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release view mac >/dev/null 2>&1 || gh release create mac --target main --title "Zapline pour Mac" --notes "Toujours la dernière version. Au premier lancement : Réglages > Confidentialité et sécurité > Ouvrir quand même."
-          gh release upload mac Zapline-Mac.zip --clobber
       - name: Lancer et photographier
         run: |
           mkdir captures
@@ -119,7 +114,10 @@ jobs:
           }
           swift scripts/opengl.swift 2>/dev/null
           photo mac-accueil
-          photo mac-direct -demo
+          photo mac-maison -demo
+          photo mac-direct -demo -ecran=Direct
+          photo mac-films -demo -ecran=Films
+          photo mac-telechargements -demo "-ecran=Téléchargements"
           photo mac-guide -demo "-ecran=Guide TV"
           photo mac-lecteur -demo -demoPlayer
           photo mac-lecteur-vlc -demo -demoPlayer -demoVLC -journalVLC
@@ -135,3 +133,10 @@ jobs:
         with:
           name: captures-mac
           path: captures
+      - name: Mettre à jour le lien de téléchargement fixe
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view mac >/dev/null 2>&1 || gh release create mac --target main --title "Zapline pour Mac" --notes "Toujours la dernière version. Au premier lancement : Réglages > Confidentialité et sécurité > Ouvrir quand même."
+          gh release upload mac Zapline-Mac.zip --clobber

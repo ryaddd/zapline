@@ -137,26 +137,73 @@ struct EmptyState: View {
     }
 }
 
-/// Pastilles de catégories qui défilent.
-struct GroupChips: View {
-    let groups: [String]
+struct CategoryItem: Identifiable, Equatable {
+    let name: String
+    var count: Int?
+    var id: String { name }
+}
+
+/// Catégories à gauche, contenu à droite.
+struct CategoryLayout<Content: View>: View {
+    let categories: [CategoryItem]
     @Binding var selection: String
+    @ViewBuilder let content: () -> Content
+    @State private var filter = ""
+
+    #if os(macOS)
+    private let width: CGFloat = 220
+    #else
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    private var width: CGFloat { sizeClass == .regular ? 210 : 112 }
+    #endif
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(spacing: 8) {
-                ForEach(groups, id: \.self) { group in
-                    Button(group) { selection = group }
-                        .buttonStyle(.plain)
-                        .font(.subheadline.weight(.medium))
-                        .padding(.horizontal, 14).padding(.vertical, 8)
-                        .background(selection == group ? Theme.accent : Theme.raised, in: Capsule())
-                        .foregroundStyle(selection == group ? Color.black : Color.white)
+        HStack(spacing: 0) {
+            column.frame(width: width).background(Theme.surface.opacity(0.55))
+            content().frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private var isWide: Bool { width > 150 }
+
+    private var column: some View {
+        let key = filter.searchKey
+        return VStack(spacing: 0) {
+            // Un abonnement compte souvent plus de cent catégories.
+            if categories.count > 15 {
+                TextField("Filtrer", text: $filter).textFieldStyle(.plain).font(.subheadline)
+                    .padding(.horizontal, 10).frame(height: 34)
+                    .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))
+                    .padding(8)
+            }
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(categories.filter { key.isEmpty || $0.name.searchKey.contains(key) }) { row($0) }
+                }
+                .padding(.horizontal, 6).padding(.top, 6).padding(.bottom, 24)
+            }
+        }
+    }
+
+    private func row(_ category: CategoryItem) -> some View {
+        let selected = category.name == selection
+        return Button { selection = category.name } label: {
+            HStack(spacing: 6) {
+                Text(category.name).font(isWide ? .body : .footnote).fontWeight(selected ? .semibold : .regular)
+                    .lineLimit(2).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                if isWide, let count = category.count {
+                    Text(count.formatted()).font(.caption.monospacedDigit()).opacity(0.65)
                 }
             }
-            .padding(.horizontal)
+            .padding(.horizontal, isWide ? 12 : 8)
+            .frame(maxWidth: .infinity, minHeight: isWide ? 36 : 44, alignment: .leading)
+            .background(selected ? Theme.accent : .clear, in: RoundedRectangle(cornerRadius: 8))
+            .foregroundStyle(selected ? Color.black : Color.white)
+            .contentShape(Rectangle())
         }
-        .frame(height: 44)
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 #endif

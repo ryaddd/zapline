@@ -12,6 +12,9 @@ struct ZaplineApp: App {
         }
         #if os(macOS)
         .defaultSize(width: 1240, height: 780)
+        #else
+        // iOS relance l'app quand un téléchargement se termine en arrière-plan.
+        .backgroundTask(.urlSession(DownloadManager.sessionID)) { await MainActor.run { _ = DownloadManager.shared } }
         #endif
     }
 }

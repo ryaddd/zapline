@@ -16,14 +16,36 @@ public struct WatchProgress: Codable, Hashable, Sendable {
     public var isFinished: Bool { fraction > 0.94 }
 }
 
+/// Un épisode commencé, avec de quoi le relancer depuis l'accueil.
+public struct StartedEpisode: Codable, Hashable, Sendable {
+    public var episode: Episode
+    public var seriesID: String
+
+    public init(episode: Episode, seriesID: String) {
+        self.episode = episode
+        self.seriesID = seriesID
+    }
+}
+
 /// Tout ce que l'utilisateur a personnalisé.
 public struct UserLibrary: Codable, Sendable {
     public var favorites: [String] = []
     public var recentChannels: [String] = []
     public var progress: [String: WatchProgress] = [:]
     public var hiddenGroups: Set<String> = []
+    public var startedEpisodes: [String: StartedEpisode] = [:]
 
     public init() {}
+
+    /// Chaque champ est facultatif : un fichier écrit par une version plus ancienne doit rester lisible.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        favorites = try values.decodeIfPresent([String].self, forKey: .favorites) ?? []
+        recentChannels = try values.decodeIfPresent([String].self, forKey: .recentChannels) ?? []
+        progress = try values.decodeIfPresent([String: WatchProgress].self, forKey: .progress) ?? [:]
+        hiddenGroups = try values.decodeIfPresent(Set<String>.self, forKey: .hiddenGroups) ?? []
+        startedEpisodes = try values.decodeIfPresent([String: StartedEpisode].self, forKey: .startedEpisodes) ?? [:]
+    }
 
     public mutating func toggleFavorite(_ id: String) {
         if let index = favorites.firstIndex(of: id) { favorites.remove(at: index) } else { favorites.append(id) }
@@ -56,6 +78,7 @@ public struct UserLibrary: Codable, Sendable {
         favorites.removeAll { $0.hasPrefix(prefix) }
         recentChannels.removeAll { $0.hasPrefix(prefix) }
         progress = progress.filter { !$0.key.hasPrefix(prefix) }
+        startedEpisodes = startedEpisodes.filter { !$0.key.hasPrefix(prefix) }
     }
 }
 

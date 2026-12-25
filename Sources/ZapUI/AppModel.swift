@@ -19,9 +19,20 @@ public final class AppModel: ObservableObject {
     @Published private(set) var busy: String?
     @Published var errorMessage: String?
     /// Lecture plein cadre en cours.
-    @Published var playing: PlayItem?
+    @Published var playing: PlayItem? { didSet { holdDownloads() } }
 
+    let downloads = DownloadManager.shared
     private(set) var channelGroups: [String] = []
+    // Calculés une fois par mise à jour : un abonnement peut compter plus de cent mille titres.
+    private var channelsByGroup: [String: [Channel]] = [:]
+    private var moviesByGroup: [String: [Movie]] = [:]
+    private var seriesByGroup: [String: [Series]] = [:]
+    private var moviesByID: [String: Movie] = [:]
+    private var seriesByID: [String: Series] = [:]
+    private var movieGroups: [String] = []
+    private var seriesGroups: [String] = []
+    private(set) var recentMovies: [Movie] = []
+    private(set) var recentSeries: [Series] = []
     private var channelsByID: [String: Channel] = [:]
     private var catalogs: [UUID: Catalog] = [:]
     private var secrets: [UUID: SourceSecret] = [:]
@@ -55,7 +66,9 @@ public final class AppModel: ObservableObject {
             catalogs[source.id] = await Task.detached { store.load(Catalog.self, from: name) }.value
         }
         rebuild()
-        for source in sources where isStale(source) { await refresh(source) }
+        await downloads.start { [weak self] item in self?.resolver(item.sourceID)?.urls(for: item.locator).first }
+        // Hors connexion, on garde le catalogue connu sans déranger.
+        for source in sources where isStale(source) { await refresh(source, quietly: catalogs[source.id] != nil) }
         await loadGuides(force: false)
     }
 
@@ -99,7 +112,7 @@ public final class AppModel: ObservableObject {
         await loadGuides(force: true)
     }
 
-    private func refresh(_ original: Source) async {
+    private func refresh(_ original: Source, quietly: Bool = false) async {
         guard let secret = secrets[original.id] else { return }
         busy = "Mise à jour de \(original.name)…"
         defer { busy = nil }
@@ -113,7 +126,7 @@ public final class AppModel: ObservableObject {
             persist(source)
             rebuild()
         } catch {
-            errorMessage = "\(original.name) : \(error.localizedDescription)"
+            if !quietly { errorMessage = "\(original.name) : \(error.localizedDescription)" }
         }
     }
 
@@ -165,9 +178,19 @@ public final class AppModel: ObservableObject {
         let all = ordered.flatMap(\.channels)
         channelsByID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         channelGroups = all.uniqued(by: \.group)
+        channelsByGroup = Dictionary(grouping: all, by: \.group)
+        let (allMovies, allSeries) = (ordered.flatMap(\.movies), ordered.flatMap(\.series))
+        movieGroups = allMovies.uniqued(by: \.group)
+        seriesGroups = allSeries.uniqued(by: \.group)
+        moviesByGroup = Dictionary(grouping: allMovies, by: \.group)
+        seriesByGroup = Dictionary(grouping: allSeries, by: \.group)
+        moviesByID = Dictionary(allMovies.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        seriesByID = Dictionary(allSeries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        recentMovies = Array(allMovies.filter { $0.addedAt != nil }.sorted { $0.addedAt! > $1.addedAt! }.prefix(24))
+        recentSeries = Array(allSeries.filter { $0.updatedAt != nil }.sorted { $0.updatedAt! > $1.updatedAt! }.prefix(24))
         channels = all
-        movies = ordered.flatMap(\.movies)
-        series = ordered.flatMap(\.series)
+        movies = allMovies
+        series = allSeries
     }
 
     // MARK: - Guide
@@ -187,7 +210,11 @@ public final class AppModel: ObservableObject {
                 do {
                     let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
                     if force || modified.map({ $0.timeIntervalSinceNow < -12 * 3600 }) ?? true {
-                        try await HTTP.download(from: address, to: file)
+                        do { try await HTTP.download(from: address, to: file) } catch {
+                            // Hors connexion, le guide de la veille vaut mieux que rien.
+                            guard modified != nil else { throw error }
+                            failure = "Guide TV de \(source.name) : \(error.localizedDescription)"
+                        }
                     }
                     let list = catalog.channels
                     let replayDays = min(7, max(1, list.compactMap { $0.catchup?.days }.max() ?? 1))
@@ -223,8 +250,62 @@ public final class AppModel: ObservableObject {
         saveLibrary()
     }
 
-    var visibleChannelGroups: [String] {
-        [Self.favoritesGroup, Self.recentGroup, Self.allGroup] + channelGroups.filter { !library.hiddenGroups.contains($0) }
+    var channelCategories: [CategoryItem] {
+        [CategoryItem(name: Self.allGroup), CategoryItem(name: Self.favoritesGroup), CategoryItem(name: Self.recentGroup)]
+            + channelGroups.filter { !library.hiddenGroups.contains($0) }.map { CategoryItem(name: $0, count: channelsByGroup[$0]?.count) }
+    }
+
+    var movieCategories: [CategoryItem] {
+        [CategoryItem(name: Self.allGroup, count: movies.count), CategoryItem(name: Self.favoritesGroup)]
+            + movieGroups.map { CategoryItem(name: $0, count: moviesByGroup[$0]?.count) }
+    }
+
+    var seriesCategories: [CategoryItem] {
+        [CategoryItem(name: Self.allGroup, count: series.count), CategoryItem(name: Self.favoritesGroup)]
+            + seriesGroups.map { CategoryItem(name: $0, count: seriesByGroup[$0]?.count) }
+    }
+
+    func movies(in group: String) -> [Movie] {
+        switch group {
+        case Self.allGroup: return movies
+        case Self.favoritesGroup: return library.favorites.compactMap { moviesByID[$0] }
+        default: return moviesByGroup[group] ?? []
+        }
+    }
+
+    func series(in group: String) -> [Series] {
+        switch group {
+        case Self.allGroup: return series
+        case Self.favoritesGroup: return library.favorites.compactMap { seriesByID[$0] }
+        default: return seriesByGroup[group] ?? []
+        }
+    }
+
+    /// Un film ou un épisode commencé, prêt à être relancé depuis l'accueil.
+    struct StartedItem: Identifiable {
+        let id: String
+        let title: String
+        let detail: String?
+        let poster: URL?
+        let fraction: Double
+        let play: () -> Void
+    }
+
+    var startedItems: [StartedItem] {
+        var items: [StartedItem] = []
+        for id in library.continueWatching where items.count < 20 {
+            let fraction = library.progress[id]?.fraction ?? 0
+            if let movie = moviesByID[id] {
+                items.append(StartedItem(id: id, title: movie.title, detail: nil, poster: movie.poster, fraction: fraction) { [weak self] in
+                    self?.play(movie)
+                })
+            } else if let started = library.startedEpisodes[id], let show = seriesByID[started.seriesID] {
+                let episode = started.episode
+                items.append(StartedItem(id: id, title: show.title, detail: "S\(episode.season) É\(episode.number)", poster: show.poster,
+                                         fraction: fraction) { [weak self] in self?.play(episode, of: show) })
+            }
+        }
+        return items
     }
 
     func channels(in group: String) -> [Channel] {
@@ -232,7 +313,7 @@ public final class AppModel: ObservableObject {
         case Self.favoritesGroup: return library.favorites.compactMap { channelsByID[$0] }
         case Self.recentGroup: return library.recentChannels.compactMap { channelsByID[$0] }
         case Self.allGroup: return channels.filter { !library.hiddenGroups.contains($0.group) }
-        default: return channels.filter { $0.group == group }
+        default: return channelsByGroup[group] ?? []
         }
     }
 
@@ -276,13 +357,34 @@ public final class AppModel: ObservableObject {
     }
 
     func play(_ episode: Episode, of series: Series) {
+        library.startedEpisodes[episode.id] = StartedEpisode(episode: episode, seriesID: series.id)
+        saveLibrary()
         playFile(id: episode.id, title: episode.title, subtitle: "\(series.title) · S\(episode.season) É\(episode.number)",
                  sourceID: series.sourceID, locator: episode.locator)
     }
 
     private func playFile(id: String, title: String, subtitle: String?, sourceID: UUID, locator: StreamLocator) {
-        guard let urls = resolver(sourceID)?.urls(for: locator), !urls.isEmpty else { return missingSecret() }
+        // Le fichier téléchargé passe avant la connexion.
+        let local = downloads.file(for: id).map { [$0] }
+        guard let urls = local ?? resolver(sourceID)?.urls(for: locator), !urls.isEmpty else { return missingSecret() }
         playing = PlayItem(id: id, title: title, subtitle: subtitle, urls: urls, startAt: library.resumePosition(id))
+    }
+
+    func playDownload(_ item: DownloadItem) {
+        guard let file = downloads.file(for: item.id) else {
+            errorMessage = "Le fichier n'est plus là. Supprime ce téléchargement puis relance-le."
+            return
+        }
+        let subtitle = item.seriesTitle.map { "\($0) · S\(item.season ?? 1) É\(item.number ?? 0)" }
+        playing = PlayItem(id: item.id, title: item.title, subtitle: subtitle, urls: [file], startAt: library.resumePosition(item.id))
+    }
+
+    /// Avec un abonnement à une seule connexion, un téléchargement en cours empêcherait la lecture.
+    private func holdDownloads() {
+        guard let playing, playing.urls.first?.isFileURL == false else { return downloads.hold(false) }
+        let running = downloads.queue.running ?? downloads.queue.next
+        let limit = running.flatMap { item in sources.first { $0.id == item.sourceID } }?.maxConnections
+        if limit == 1 { downloads.hold(true) }
     }
 
     private func missingSecret() {
@@ -357,7 +459,7 @@ public final class AppModel: ObservableObject {
         catalogs[source.id] = Catalog(
             channels: list,
             movies: ["L'heure bleue", "Marée haute", "Le dernier phare", "Nord", "Les vagabonds", "Orage"].enumerated().map {
-                Movie(id: "\(source.id.uuidString)/movie/\($0.offset)", sourceID: source.id, title: $0.element, group: $0.offset < 4 ? "Drame" : "Aventure", rating: 7.2, locator: .direct(sample))
+                Movie(id: "\(source.id.uuidString)/movie/\($0.offset)", sourceID: source.id, title: $0.element, group: $0.offset < 4 ? "Drame" : "Aventure", rating: 7.2, addedAt: Date(), locator: .direct(sample))
             },
             series: ["Les îles", "Bureau 12", "Altitude"].enumerated().map {
                 Series(id: "\(source.id.uuidString)/series/\($0.offset)", sourceID: source.id, title: $0.element, group: "Séries",
@@ -366,6 +468,16 @@ public final class AppModel: ObservableObject {
         library = UserLibrary()
         for index in [0, 2, 3] { library.favorites.append(list[index].id) }
         rebuild()
+        for (index, position) in [(1, 2400.0), (3, 900.0)] { library.record(movies[index].id, position: position, duration: 5400) }
+        var queue = DownloadQueue()
+        for number in 1...3 {
+            queue.add(DownloadItem(episode: Episode(id: "d\(number)", season: 1, number: number, title: ["Pilote", "La traversée", "Retour"][number - 1],
+                                                    locator: .xtreamEpisode(id: "\(number)", ext: "mp4")), of: series[0]))
+        }
+        queue.add(DownloadItem(movie: movies[0]))
+        queue.set("d1", .done, bytes: 734_000_000)
+        queue.set("d2", .running)
+        downloads.loadDemo(queue)
         let arguments = ProcessInfo.processInfo.arguments
         if arguments.contains("-demoPlayer") { playing = item(for: list[0], in: list) }
     }

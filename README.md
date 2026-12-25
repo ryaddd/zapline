@@ -3,11 +3,12 @@
 Lecteur IPTV natif pour iPhone, iPad et Mac. L'app ne fournit aucune chaîne : chacun ajoute sa playlist ou son abonnement.
 
 - **Sources** : lien M3U, fichier M3U, compte Xtream (un lien `get.php` est reconnu tout seul)
+- **Accueil** : accès direct, films et séries, reprise, favoris, nouveautés
 - **Direct** : catégories, favoris, chaînes récentes, programme en cours et suivant, zapping
 - **Guide TV** : grille XMLTV, replay si la chaîne le permet, rappels
 - **Films et séries** : fiches, reprise de lecture
 - **Lecteur** : moteur Apple et moteur VLC, avec bascule automatique ; pistes audio, sous-titres, enregistrement
-- **Mosaïque** (Mac) : jusqu'à quatre chaînes
+- **Téléchargements** : films, épisodes ou saisons entières à regarder hors ligne
 
 ## Organisation
 

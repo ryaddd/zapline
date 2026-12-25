@@ -12,14 +12,9 @@ struct MoviesView: View {
         if model.movies.isEmpty {
             EmptyState(icon: "film", title: "Pas de films", message: "Ta source ne propose pas de films à la demande.")
         } else {
-            let movies = group == AppModel.allGroup ? model.movies
-                : group == AppModel.favoritesGroup ? model.movies.filter { model.isFavorite($0.id) }
-                : model.movies.filter { $0.group == group }
-            VStack(spacing: 0) {
-                GroupChips(groups: [AppModel.allGroup, AppModel.favoritesGroup] + model.movies.uniqued(by: \.group), selection: $group)
-                    .padding(.vertical, 6)
+            let movies = model.movies(in: group)
+            CategoryLayout(categories: model.movieCategories, selection: $group) {
                 ScrollView {
-                    if group == AppModel.allGroup { ContinueRow() }
                     LazyVGrid(columns: posterColumns, spacing: 18) {
                         ForEach(movies) { MovieCard(movie: $0) }
                     }
@@ -27,28 +22,6 @@ struct MoviesView: View {
                 }
                 .id(group)
             }
-        }
-    }
-}
-
-private struct ContinueRow: View {
-    @EnvironmentObject private var model: AppModel
-
-    var body: some View {
-        let started = Set(model.library.continueWatching)
-        let byID = Dictionary(model.movies.filter { started.contains($0.id) }.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let movies = model.library.continueWatching.compactMap { byID[$0] }.prefix(12)
-        if !movies.isEmpty {
-            VStack(alignment: .leading) {
-                Text("Reprendre").font(.title3.bold()).padding(.horizontal)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: 12) {
-                        ForEach(movies) { MovieCard(movie: $0).frame(width: 120) }
-                    }
-                    .padding(.horizontal)
-                }
-            }
-            .padding(.top, 8)
         }
     }
 }
@@ -90,6 +63,7 @@ struct MovieDetailView: View {
                     }
                     .buttonStyle(.borderedProminent).controlSize(.large)
                     FavoriteButton(id: movie.id)
+                    DownloadButton(items: [DownloadItem(movie: movie)])
                 }
                 if let plot = details?.plot { Text(plot) }
                 if let director = details?.director { Text("Réalisation : \(director)").foregroundStyle(Theme.secondary) }
@@ -118,12 +92,8 @@ struct SeriesListView: View {
         if model.series.isEmpty {
             EmptyState(icon: "rectangle.stack", title: "Pas de séries", message: "Ta source ne propose pas de séries.")
         } else {
-            let series = group == AppModel.allGroup ? model.series
-                : group == AppModel.favoritesGroup ? model.series.filter { model.isFavorite($0.id) }
-                : model.series.filter { $0.group == group }
-            VStack(spacing: 0) {
-                GroupChips(groups: [AppModel.allGroup, AppModel.favoritesGroup] + model.series.uniqued(by: \.group), selection: $group)
-                    .padding(.vertical, 6)
+            let series = model.series(in: group)
+            CategoryLayout(categories: model.seriesCategories, selection: $group) {
                 ScrollView {
                     LazyVGrid(columns: posterColumns, spacing: 18) {
                         ForEach(series) { SeriesCard(series: $0) }
@@ -179,8 +149,11 @@ struct SeriesDetailView: View {
                     }
                     .pickerStyle(.menu)
                 }
+                let shown = episodes.filter { $0.season == season }
+                DownloadButton(items: shown.map { DownloadItem(episode: $0, of: series) },
+                               label: seasons.count > 1 ? "Télécharger la saison \(season)" : "Tout télécharger")
                 LazyVStack(spacing: 4) {
-                    ForEach(episodes.filter { $0.season == season }) { row($0) }
+                    ForEach(shown) { row($0) }
                 }
             }
             .padding()
@@ -203,7 +176,8 @@ struct SeriesDetailView: View {
 
     private func row(_ episode: Episode) -> some View {
         let progress = model.library.progress[episode.id]
-        return Button { model.play(episode, of: series) } label: {
+        return HStack(spacing: 4) {
+            Button { model.play(episode, of: series) } label: {
             HStack(spacing: 12) {
                 Text("\(episode.number)").font(.title3.monospacedDigit()).foregroundStyle(Theme.secondary).frame(width: 36)
                 VStack(alignment: .leading, spacing: 4) {
@@ -215,11 +189,14 @@ struct SeriesDetailView: View {
                 }
                 Spacer(minLength: 0)
                 Image(systemName: progress?.isFinished == true ? "checkmark.circle.fill" : "play.circle").font(.title2).foregroundStyle(Theme.accent)
+                }
+                .contentShape(Rectangle())
             }
-            .padding(10)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
+            .buttonStyle(.plain)
+            DownloadButton(items: [DownloadItem(episode: episode, of: series)])
         }
-        .buttonStyle(.plain)
+        .padding(10)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
     }
 }
 

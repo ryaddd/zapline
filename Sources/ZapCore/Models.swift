@@ -149,12 +149,13 @@ public struct Series: Identifiable, Codable, Hashable, Sendable {
     public var group: String
     public var plot: String?
     public var rating: Double?
+    public var updatedAt: Date?
     /// Renseigné pour Xtream : les épisodes sont alors chargés à l'ouverture de la fiche.
     public var xtreamID: String?
     public var episodes: [Episode]
 
     public init(id: String, sourceID: UUID, title: String, poster: URL? = nil, group: String,
-                plot: String? = nil, rating: Double? = nil, xtreamID: String? = nil, episodes: [Episode] = []) {
+                plot: String? = nil, rating: Double? = nil, updatedAt: Date? = nil, xtreamID: String? = nil, episodes: [Episode] = []) {
         self.id = id
         self.sourceID = sourceID
         self.title = title
@@ -162,6 +163,7 @@ public struct Series: Identifiable, Codable, Hashable, Sendable {
         self.group = group
         self.plot = plot
         self.rating = rating
+        self.updatedAt = updatedAt
         self.xtreamID = xtreamID
         self.episodes = episodes
     }
