@@ -108,6 +108,7 @@ jobs:
             kill -0 $pid
             kill $pid; wait $pid || true
           }
+          swift scripts/opengl.swift 2>/dev/null
           photo mac-accueil
           photo mac-direct -demo
           photo mac-guide -demo "-ecran=Guide TV"
