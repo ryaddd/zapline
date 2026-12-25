@@ -1,0 +1,125 @@
+name: iPhone et Mac
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  moteur:
+    # Rapide et peu coûteux : inutile d'occuper un Mac si les tests échouent.
+    runs-on: ubuntu-latest
+    container: swift:6.2-noble
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+
+  iphone:
+    needs: moteur
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: paquets
+          key: vlc-${{ hashFiles('Package.swift') }}
+      - name: Compiler pour le simulateur
+        run: xcodebuild -project Zapline.xcodeproj -scheme Zapline -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build -clonedSourcePackagesDirPath paquets ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -quiet
+      - name: Lancer et photographier
+        run: |
+          APP=build/Build/Products/Debug-iphonesimulator/Zapline.app
+          cp Tests/Media/demo.* "$APP/"
+          ID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID"
+          xcrun simctl install "$ID" "$APP"
+          mkdir captures
+          photo() {
+            nom=$1; shift
+            xcrun simctl launch --terminate-running-process "$ID" fr.zapline.app "$@"
+            sleep 9
+            xcrun simctl io "$ID" screenshot "captures/$nom.png"
+            xcrun simctl spawn "$ID" launchctl list | grep -q fr.zapline.app
+          }
+          photo accueil
+          photo direct -demo
+          photo guide -demo -ecran "Guide TV"
+          photo films -demo -ecran Films
+          photo lecteur -demo -demoPlayer
+          photo lecteur-vlc -demo -demoPlayer -demoVLC
+      - name: Petites captures dans le journal
+        if: always()
+        run: |
+          for f in captures/*.png; do
+            sips -s format jpeg -s formatOptions 60 --resampleHeight 800 "$f" --out petite.jpg >/dev/null
+            echo "CAPTURE:$(basename "$f" .png):$(base64 -i petite.jpg | tr -d '\n')"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captures-iphone
+          path: captures
+
+  mac:
+    needs: moteur
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: paquets
+          key: vlc-${{ hashFiles('Package.swift') }}
+      - name: Compiler pour Mac (Intel et Apple silicon)
+        run: |
+          for c in Debug Release; do
+            xcodebuild -project Zapline.xcodeproj -scheme Zapline -configuration $c -destination 'generic/platform=macOS' -derivedDataPath build -clonedSourcePackagesDirPath paquets ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO -quiet
+          done
+      - name: Signer pour un usage local
+        run: |
+          cp Tests/Media/demo.* build/Build/Products/Debug/Zapline.app/Contents/Resources/
+          for c in Debug Release; do
+            APP=build/Build/Products/$c/Zapline.app
+            find "$APP/Contents/Frameworks" -maxdepth 1 -name '*.framework' -exec codesign --force --sign - {} \;
+            find "$APP/Contents/MacOS" -name '*.dylib' -exec codesign --force --sign - {} \;
+            codesign --force --sign - --entitlements App/Mac.entitlements "$APP"
+            codesign --verify --deep --strict "$APP"
+          done
+          lipo -archs build/Build/Products/Release/Zapline.app/Contents/MacOS/Zapline
+          ditto -c -k --keepParent build/Build/Products/Release/Zapline.app Zapline-Mac.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Zapline-Mac
+          path: Zapline-Mac.zip
+      - name: Lancer et photographier
+        run: |
+          mkdir captures
+          photo() {
+            nom=$1; shift
+            build/Build/Products/Debug/Zapline.app/Contents/MacOS/Zapline "$@" > "$nom.log" 2>&1 &
+            pid=$!
+            sleep 10
+            screencapture -x "captures/$nom.png" || true
+            kill -0 $pid || { cat "$nom.log"; exit 1; }
+            kill $pid; wait $pid || true
+          }
+          photo mac-accueil
+          photo mac-direct -demo
+          photo mac-guide -demo -ecran "Guide TV"
+          photo mac-lecteur-vlc -demo -demoPlayer -demoVLC
+      - name: Petites captures dans le journal
+        if: always()
+        run: |
+          for f in captures/*.png; do
+            sips -s format jpeg -s formatOptions 60 --resampleHeight 700 "$f" --out petite.jpg >/dev/null
+            echo "CAPTURE:$(basename "$f" .png):$(base64 -i petite.jpg | tr -d '\n')"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captures-mac
+          path: captures

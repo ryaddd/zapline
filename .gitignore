@@ -1,0 +1,6 @@
+.build/
+build/
+paquets/
+Package.resolved
+xcuserdata/
+.DS_Store

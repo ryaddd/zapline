@@ -1,0 +1,374 @@
+#if canImport(SwiftUI)
+import SwiftUI
+import UserNotifications
+import ZapCore
+
+/// État partagé de l'app : sources, catalogue, guide, favoris.
+@MainActor
+public final class AppModel: ObservableObject {
+    static let allGroup = "Toutes"
+    static let favoritesGroup = "★ Favoris"
+    static let recentGroup = "Récentes"
+
+    @Published private(set) var sources: [Source] = []
+    @Published private(set) var channels: [Channel] = []
+    @Published private(set) var movies: [Movie] = []
+    @Published private(set) var series: [Series] = []
+    @Published private(set) var guide = Guide()
+    @Published private(set) var library = UserLibrary()
+    @Published private(set) var busy: String?
+    @Published var errorMessage: String?
+    /// Lecture plein cadre en cours.
+    @Published var playing: PlayItem?
+
+    private(set) var channelGroups: [String] = []
+    private var channelsByID: [String: Channel] = [:]
+    private var catalogs: [UUID: Catalog] = [:]
+    private var secrets: [UUID: SourceSecret] = [:]
+    private let store: DiskStore
+    private var started = false
+
+    public init() {
+        URLCache.shared = URLCache(memoryCapacity: 64 << 20, diskCapacity: 400 << 20)
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        do {
+            store = try DiskStore(folder: base.appendingPathComponent("Zapline"))
+        } catch {
+            fatalError("Dossier de l'app inaccessible : \(error)")
+        }
+        library = store.load(UserLibrary.self, from: "library.json") ?? UserLibrary()
+        sources = store.load([Source].self, from: "sources.json") ?? []
+    }
+
+    // MARK: - Démarrage et mises à jour
+
+    func start() async {
+        guard !started else { return }
+        started = true
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-demo") { return loadDemo() }
+        #endif
+        let store = self.store
+        for source in sources {
+            secrets[source.id] = Keychain.load(source.id)
+            let name = Self.catalogFile(source.id)
+            catalogs[source.id] = await Task.detached { store.load(Catalog.self, from: name) }.value
+        }
+        rebuild()
+        for source in sources where isStale(source) { await refresh(source) }
+        await loadGuides(force: false)
+    }
+
+    private func isStale(_ source: Source) -> Bool {
+        guard source.kind != .file else { return false }
+        return catalogs[source.id].map { $0.fetchedAt.timeIntervalSinceNow < -12 * 3600 } ?? true
+    }
+
+    func add(name: String, kind: Source.Kind, secret: SourceSecret, epgURL: URL?) async throws {
+        var source = Source(name: name, kind: kind, epgURL: epgURL)
+        busy = "Connexion à \(name)…"
+        defer { busy = nil }
+        let catalog = try await fetchCatalog(&source, secret)
+        guard !catalog.isEmpty else { throw SourceError.unexpectedAnswer }
+        try Keychain.save(secret, for: source.id)
+        secrets[source.id] = secret
+        catalogs[source.id] = catalog
+        sources.append(source)
+        persist(source)
+        rebuild()
+        Task { await loadGuides(force: false) }
+    }
+
+    func addFile(_ url: URL) async throws {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let source = Source(name: url.deletingPathExtension().lastPathComponent, kind: .file)
+        let data = try Data(contentsOf: url)
+        let id = source.id
+        let catalog = try await Task.detached { try M3UParser.parse(Self.text(data), sourceID: id) }.value
+        guard !catalog.isEmpty else { throw M3UParser.ParseError.notAPlaylist }
+        catalogs[id] = catalog
+        sources.append(source)
+        persist(source)
+        rebuild()
+        Task { await loadGuides(force: false) }
+    }
+
+    func refreshAll() async {
+        for source in sources where source.kind != .file { await refresh(source) }
+        await loadGuides(force: true)
+    }
+
+    private func refresh(_ original: Source) async {
+        guard let secret = secrets[original.id] else { return }
+        busy = "Mise à jour de \(original.name)…"
+        defer { busy = nil }
+        do {
+            var source = original
+            let catalog = try await fetchCatalog(&source, secret)
+            // Un serveur en panne renvoie parfois une liste vide : on garde alors l'ancienne.
+            guard !catalog.isEmpty, let index = sources.firstIndex(where: { $0.id == source.id }) else { return }
+            sources[index] = source
+            catalogs[source.id] = catalog
+            persist(source)
+            rebuild()
+        } catch {
+            errorMessage = "\(original.name) : \(error.localizedDescription)"
+        }
+    }
+
+    private func fetchCatalog(_ source: inout Source, _ secret: SourceSecret) async throws -> Catalog {
+        if source.kind == .xtream {
+            guard let client = XtreamClient(secret: secret) else { throw SourceError.badCredentials }
+            let account = try await client.account()
+            source.expiresAt = account.expiresAt
+            source.maxConnections = account.maxConnections
+            source.serverTimeZone = account.timeZone
+            return try await client.catalog(sourceID: source.id)
+        }
+        let data = try await HTTP.data(from: secret.url)
+        let id = source.id
+        return try await Task.detached { try M3UParser.parse(Self.text(data), sourceID: id) }.value
+    }
+
+    nonisolated private static func text(_ data: Data) -> String {
+        String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
+    }
+
+    func remove(_ source: Source) {
+        sources.removeAll { $0.id == source.id }
+        catalogs[source.id] = nil
+        secrets[source.id] = nil
+        Keychain.delete(source.id)
+        store.remove(Self.catalogFile(source.id))
+        store.remove(Self.guideFile(source.id))
+        library.forget(source: source.id)
+        saveLibrary()
+        save(sources, as: "sources.json")
+        rebuild()
+    }
+
+    private func persist(_ source: Source) {
+        save(sources, as: "sources.json")
+        if let catalog = catalogs[source.id] { save(catalog, as: Self.catalogFile(source.id)) }
+    }
+
+    private func save<Value: Encodable & Sendable>(_ value: Value, as name: String) {
+        do { try store.save(value, as: name) } catch { errorMessage = "Enregistrement impossible : \(error.localizedDescription)" }
+    }
+
+    private static func catalogFile(_ id: UUID) -> String { "catalog-\(id.uuidString).json" }
+    private static func guideFile(_ id: UUID) -> String { "guide-\(id.uuidString)" }
+
+    private func rebuild() {
+        let ordered = sources.compactMap { catalogs[$0.id] }
+        let all = ordered.flatMap(\.channels)
+        channelsByID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        channelGroups = all.uniqued(by: \.group)
+        channels = all
+        movies = ordered.flatMap(\.movies)
+        series = ordered.flatMap(\.series)
+    }
+
+    // MARK: - Guide
+
+    private func loadGuides(force: Bool) async {
+        var merged = Guide()
+        var failure: String?
+        for source in sources {
+            guard let catalog = catalogs[source.id], !catalog.channels.isEmpty else { continue }
+            var addresses = source.epgURL.map { [$0] } ?? catalog.epgURLs
+            if addresses.isEmpty, source.kind == .xtream, let client = secrets[source.id].flatMap({ XtreamClient(secret: $0) }) {
+                addresses = [client.guideURL]
+            }
+            for (index, address) in addresses.enumerated() {
+                busy = "Guide TV de \(source.name)…"
+                let file = store.url(Self.guideFile(source.id) + (index == 0 ? "" : "-\(index)"))
+                do {
+                    let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+                    if force || modified.map({ $0.timeIntervalSinceNow < -12 * 3600 }) ?? true {
+                        try await HTTP.download(from: address, to: file)
+                    }
+                    let list = catalog.channels
+                    let replayDays = min(7, max(1, list.compactMap { $0.catchup?.days }.max() ?? 1))
+                    let loaded = try await Task.detached(priority: .utility) {
+                        try GuideLoader.load(file: file, channels: list,
+                                             from: Date().addingTimeInterval(-Double(replayDays) * 86_400),
+                                             to: Date().addingTimeInterval(4 * 86_400))
+                    }.value
+                    merged.merge(loaded)
+                } catch {
+                    try? FileManager.default.removeItem(at: file)
+                    failure = "Guide TV de \(source.name) : \(error.localizedDescription)"
+                }
+            }
+        }
+        busy = nil
+        guide = merged
+        if let failure, force { errorMessage = failure }
+    }
+
+    // MARK: - Bibliothèque
+
+    func channel(_ id: String) -> Channel? { channelsByID[id] }
+    func isFavorite(_ id: String) -> Bool { library.favorites.contains(id) }
+
+    func toggleFavorite(_ id: String) {
+        library.toggleFavorite(id)
+        saveLibrary()
+    }
+
+    func setGroup(_ group: String, hidden: Bool) {
+        if hidden { library.hiddenGroups.insert(group) } else { library.hiddenGroups.remove(group) }
+        saveLibrary()
+    }
+
+    var visibleChannelGroups: [String] {
+        [Self.favoritesGroup, Self.recentGroup, Self.allGroup] + channelGroups.filter { !library.hiddenGroups.contains($0) }
+    }
+
+    func channels(in group: String) -> [Channel] {
+        switch group {
+        case Self.favoritesGroup: return library.favorites.compactMap { channelsByID[$0] }
+        case Self.recentGroup: return library.recentChannels.compactMap { channelsByID[$0] }
+        case Self.allGroup: return channels.filter { !library.hiddenGroups.contains($0.group) }
+        default: return channels.filter { $0.group == group }
+        }
+    }
+
+    func record(_ id: String, position: Double, duration: Double) {
+        library.record(id, position: position, duration: duration)
+        saveLibrary()
+    }
+
+    private func saveLibrary() { save(library, as: "library.json") }
+
+    // MARK: - Lecture
+
+    private func resolver(_ sourceID: UUID) -> StreamResolver? {
+        guard let source = sources.first(where: { $0.id == sourceID }) else { return nil }
+        return StreamResolver(source: source, secret: secrets[sourceID] ?? SourceSecret(url: URL(string: "about:blank")!))
+    }
+
+    func item(for channel: Channel, in list: [Channel] = []) -> PlayItem? {
+        guard let urls = resolver(channel.sourceID)?.urls(for: channel.locator), !urls.isEmpty else { return nil }
+        return PlayItem(id: channel.id, title: channel.name, urls: urls, channel: channel, zapList: list)
+    }
+
+    func play(_ channel: Channel, in list: [Channel]) {
+        guard let item = item(for: channel, in: list) else { return missingSecret() }
+        library.markWatched(channel: channel.id)
+        saveLibrary()
+        playing = item
+    }
+
+    func replay(_ programme: Programme, on channel: Channel) {
+        guard let url = resolver(channel.sourceID)?.replayURL(for: channel, programme: programme) else {
+            errorMessage = "Cette chaîne ne propose pas le replay."
+            return
+        }
+        playing = PlayItem(id: "\(channel.id)@\(programme.id)", title: programme.title, subtitle: channel.name, urls: [url],
+                           channel: channel, isReplay: true)
+    }
+
+    func play(_ movie: Movie) {
+        playFile(id: movie.id, title: movie.title, subtitle: nil, sourceID: movie.sourceID, locator: movie.locator)
+    }
+
+    func play(_ episode: Episode, of series: Series) {
+        playFile(id: episode.id, title: episode.title, subtitle: "\(series.title) · S\(episode.season) É\(episode.number)",
+                 sourceID: series.sourceID, locator: episode.locator)
+    }
+
+    private func playFile(id: String, title: String, subtitle: String?, sourceID: UUID, locator: StreamLocator) {
+        guard let urls = resolver(sourceID)?.urls(for: locator), !urls.isEmpty else { return missingSecret() }
+        playing = PlayItem(id: id, title: title, subtitle: subtitle, urls: urls, startAt: library.resumePosition(id))
+    }
+
+    private func missingSecret() {
+        errorMessage = "Les identifiants de cette source sont introuvables. Supprime-la puis ajoute-la à nouveau."
+    }
+
+    func episodes(of series: Series) async throws -> [Episode] {
+        guard let id = series.xtreamID else { return series.episodes.sorted { ($0.season, $0.number) < ($1.season, $1.number) } }
+        guard let client = secrets[series.sourceID].flatMap({ XtreamClient(secret: $0) }) else { throw SourceError.badCredentials }
+        return try await client.episodes(seriesID: id, sourceID: series.sourceID)
+    }
+
+    func details(of movie: Movie) async -> MovieDetails? {
+        guard case .xtreamMovie(let id, _) = movie.locator,
+              let client = secrets[movie.sourceID].flatMap({ XtreamClient(secret: $0) }) else { return nil }
+        return try? await client.movieDetails(id: id)
+    }
+
+    // MARK: - Rappels
+
+    func remind(_ programme: Programme, on channel: Channel) async {
+        let center = UNUserNotificationCenter.current()
+        do {
+            guard try await center.requestAuthorization(options: [.alert, .sound]) else {
+                errorMessage = "Autorise les notifications de Zapline dans les réglages pour recevoir les rappels."
+                return
+            }
+            let content = UNMutableNotificationContent()
+            content.title = programme.title
+            content.body = "Ça commence sur \(channel.name)."
+            content.sound = .default
+            let delay = max(1, programme.start.timeIntervalSinceNow - 60)
+            try await center.add(UNNotificationRequest(identifier: "\(channel.id)@\(programme.id)", content: content,
+                                                       trigger: UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)))
+        } catch {
+            errorMessage = "Rappel impossible : \(error.localizedDescription)"
+        }
+    }
+
+    #if DEBUG
+    /// Données inventées, seulement pour les captures d'écran automatiques.
+    private func loadDemo() {
+        let source = Source(name: "Démo", kind: .m3u)
+        let names = ["Une Info", "Canal Sud", "Ciné Nuit", "Sport Plus", "Planète Doc", "Kids Club", "Musique Live", "Régions 3", "Éco Matin", "Rétro TV", "Cuisine+", "Voyage"]
+        let groups = ["Généralistes", "Généralistes", "Cinéma", "Sport", "Documentaires", "Enfants", "Musique", "Généralistes", "Info", "Cinéma", "Découverte", "Découverte"]
+        let titles = ["Le journal", "Grand format", "Les routes du sud", "Match du soir", "Terres sauvages", "La grande soirée", "Enquête", "Dernière séance"]
+        // `-demoVLC` lit un flux MPEG-TS, que seul le moteur VLC prend en charge.
+        let format = ProcessInfo.processInfo.arguments.contains("-demoVLC") ? "ts" : "mp4"
+        let sample = Bundle.main.url(forResource: "demo", withExtension: format) ?? URL(string: "https://example.com/demo.m3u8")!
+        let list = names.enumerated().map { index, name in
+            Channel(id: "\(source.id.uuidString)/live/\(index)", sourceID: source.id, number: index + 1, name: name, group: groups[index],
+                    epgID: "c\(index)", locator: .direct(sample), catchup: index % 2 == 0 ? Catchup(mode: .shift, days: 7) : nil)
+        }
+        var xml = "<tv>"
+        let base = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 / 3600).rounded(.down) * 3600 - 4 * 3600)
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.dateFormat = "yyyyMMddHHmmss"
+        for index in names.indices {
+            var start = base.addingTimeInterval(Double(index % 4) * 600)
+            for slot in 0..<14 {
+                let end = start.addingTimeInterval(Double(30 + (index * 7 + slot * 5) % 4 * 20) * 60)
+                xml += "<programme channel=\"c\(index)\" start=\"\(formatter.string(from: start))\" stop=\"\(formatter.string(from: end))\"><title>\(titles[(index + slot) % titles.count])</title><desc>Programme de démonstration.</desc></programme>"
+                start = end
+            }
+        }
+        let file = store.url("demo.xml")
+        try? Data((xml + "</tv>").utf8).write(to: file)
+        guide = (try? GuideLoader.load(file: file, channels: list, from: base.addingTimeInterval(-3600), to: base.addingTimeInterval(86_400))) ?? Guide()
+        sources = [source]
+        catalogs[source.id] = Catalog(
+            channels: list,
+            movies: ["L'heure bleue", "Marée haute", "Le dernier phare", "Nord", "Les vagabonds", "Orage"].enumerated().map {
+                Movie(id: "\(source.id.uuidString)/movie/\($0.offset)", sourceID: source.id, title: $0.element, group: $0.offset < 4 ? "Drame" : "Aventure", rating: 7.2, locator: .direct(sample))
+            },
+            series: ["Les îles", "Bureau 12", "Altitude"].enumerated().map {
+                Series(id: "\(source.id.uuidString)/series/\($0.offset)", sourceID: source.id, title: $0.element, group: "Séries",
+                       episodes: [Episode(id: "e\($0.offset)", season: 1, number: 1, title: "Pilote", locator: .direct(sample))])
+            })
+        library = UserLibrary()
+        for index in [0, 2, 3] { library.favorites.append(list[index].id) }
+        rebuild()
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-demoPlayer") { playing = item(for: list[0], in: list) }
+    }
+    #endif
+}
+#endif

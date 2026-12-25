@@ -1,0 +1,104 @@
+#if canImport(SwiftUI)
+import SwiftUI
+import ZapCore
+
+struct LiveView: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var group = AppModel.allGroup
+
+    var body: some View {
+        let list = model.channels(in: group)
+        VStack(spacing: 0) {
+            GroupChips(groups: model.visibleChannelGroups, selection: $group).padding(.vertical, 6)
+            if list.isEmpty {
+                EmptyState(icon: "tv.slash", title: "Aucune chaîne ici", message: emptyMessage)
+            } else {
+                // Une minute suffit pour faire avancer les barres de progression.
+                TimelineView(.periodic(from: .now, by: 60)) { context in
+                    ScrollView {
+                        LazyVStack(spacing: 2) {
+                            ForEach(list) { channel in
+                                ChannelRow(channel: channel, now: context.date) { model.play(channel, in: list) }
+                            }
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.bottom, 24)
+                    }
+                    .id(group)
+                }
+            }
+        }
+        .refreshable { await model.refreshAll() }
+    }
+
+    private var emptyMessage: String {
+        switch group {
+        case AppModel.favoritesGroup: return "Touche l'étoile d'une chaîne pour la retrouver ici."
+        case AppModel.recentGroup: return "Les chaînes que tu regardes apparaîtront ici."
+        default: return "Cette catégorie est vide."
+        }
+    }
+}
+
+struct ChannelRow: View {
+    @EnvironmentObject private var model: AppModel
+    let channel: Channel
+    let now: Date
+    let play: () -> Void
+
+    var body: some View {
+        let airing = model.guide.nowAndNext(for: channel, at: now)
+        HStack(spacing: 12) {
+            Button(action: play) {
+                HStack(spacing: 12) {
+                    ChannelLogo(channel: channel)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text("\(channel.number)").font(.caption.monospacedDigit()).foregroundStyle(Theme.secondary)
+                            Text(channel.name).font(.headline).lineLimit(1)
+                            if channel.catchup != nil {
+                                Image(systemName: "clock.arrow.circlepath").font(.caption2).foregroundStyle(Theme.secondary)
+                                    .accessibilityLabel("Replay disponible")
+                            }
+                        }
+                        if let programme = airing.now {
+                            Text(programme.title).font(.subheadline).foregroundStyle(Theme.secondary).lineLimit(1)
+                            ThinProgress(value: programme.progress(at: now)).frame(maxWidth: 260)
+                        } else if let next = airing.next {
+                            Text("\(next.start.clock)  \(next.title)").font(.subheadline).foregroundStyle(Theme.secondary).lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    #if os(macOS)
+                    if let next = airing.next, airing.now != nil {
+                        Text("\(next.start.clock)  \(next.title)").font(.subheadline).foregroundStyle(Theme.secondary)
+                            .lineLimit(1).frame(width: 240, alignment: .leading)
+                    }
+                    #endif
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            FavoriteButton(id: channel.id)
+        }
+        .padding(.horizontal, 8).padding(.vertical, 7)
+    }
+}
+
+struct FavoriteButton: View {
+    @EnvironmentObject private var model: AppModel
+    let id: String
+
+    var body: some View {
+        let active = model.isFavorite(id)
+        Button { model.toggleFavorite(id) } label: {
+            Image(systemName: active ? "star.fill" : "star")
+                .foregroundStyle(active ? Theme.accent : Theme.secondary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(active ? "Retirer des favoris" : "Ajouter aux favoris")
+    }
+}
+#endif

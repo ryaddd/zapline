@@ -1,0 +1,26 @@
+# Zapline
+
+Lecteur IPTV natif pour iPhone, iPad et Mac. L'app ne fournit aucune chaîne : chacun ajoute sa playlist ou son abonnement.
+
+- **Sources** : lien M3U, fichier M3U, compte Xtream (un lien `get.php` est reconnu tout seul)
+- **Direct** : catégories, favoris, chaînes récentes, programme en cours et suivant, zapping
+- **Guide TV** : grille XMLTV, replay si la chaîne le permet, rappels
+- **Films et séries** : fiches, reprise de lecture
+- **Lecteur** : moteur Apple et moteur VLC, avec bascule automatique ; pistes audio, sous-titres, enregistrement
+- **Mosaïque** (Mac) : jusqu'à quatre chaînes
+
+## Organisation
+
+| Dossier | Contenu |
+|---|---|
+| `Sources/ZapCore` | Playlists, Xtream, guide, replay, stockage. Sans interface, testé sous Linux |
+| `Sources/ZapUI` | Interface SwiftUI et lecteurs |
+| `App` | Point d'entrée, icône, réglages |
+| `scripts/projet.rb` | Régénère `Zapline.xcodeproj` |
+
+## Compilation
+
+Rien ne se compile sur un ordinateur personnel : chaque envoi sur `main` lance `.github/workflows/apps.yml`, qui teste le
+moteur, compile les deux apps, prend des captures d'écran et fournit `Zapline-Mac.zip`.
+
+VLCKit est sous licence LGPL 2.1 ; il est intégré sous forme de framework dynamique.
