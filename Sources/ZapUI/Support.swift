@@ -185,6 +185,9 @@ struct CategoryLayout<Content: View>: View {
     private var listSelection: Binding<String> {
         Binding(get: { isSearching ? "" : selection }, set: {
             search?.text.wrappedValue = ""
+            #if os(iOS)
+            searchOpen = false
+            #endif
             selection = $0
         })
     }
@@ -205,12 +208,35 @@ struct CategoryLayout<Content: View>: View {
     @Environment(\.verticalSizeClass) private var vertical
     @Environment(\.sectionSwitch) private var sections
     @State private var choosing = false
+    @State private var searchOpen = false
+
+    /// Le champ reste ouvert tant qu'il contient du texte.
+    private var showsSearch: Bool { search != nil && (searchOpen || isSearching) }
+
+    /// Loupe en haut à droite : ouvre le champ, puis l'efface et le referme.
+    private var searchButton: some View {
+        Button {
+            let opens = !showsSearch
+            if !opens { search?.text.wrappedValue = "" }
+            searchOpen = opens
+        } label: {
+            Image(systemName: showsSearch ? "xmark" : "magnifyingglass").fontWeight(.semibold)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(showsSearch ? "Fermer la recherche" : "Rechercher")
+    }
 
     private var current: CategoryItem? { categories.first { $0.name == selection } }
 
     var body: some View {
         Group {
             if vertical == .compact || horizontal == .regular { columns } else { stacked }
+        }
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                if search != nil { searchButton }
+            }
         }
         #if DEBUG
         .onAppear { if ProcessInfo.processInfo.arguments.contains("-demoCategories") { choosing = true } }
@@ -229,8 +255,15 @@ struct CategoryLayout<Content: View>: View {
             VStack(spacing: 0) {
                 if sort != nil || search != nil {
                     HStack(spacing: 10) {
-                        if let search { SearchField(box: search) }
-                        if let sort { SortMenu(sort: sort, showsLabel: true) }
+                        if let sort { SortMenu(sort: sort, showsLabel: !showsSearch) }
+                        if let search, showsSearch {
+                            SearchField(box: search, focusesOnAppear: searchOpen)
+                        } else {
+                            Spacer(minLength: 0)
+                            Text(current?.title ?? "").font(.subheadline).foregroundStyle(Theme.secondary).lineLimit(1)
+                        }
+                        // iPhone couché : la barre du haut est masquée, la loupe se place donc ici.
+                        if search != nil, vertical == .compact { searchButton.foregroundStyle(Theme.accent) }
                     }
                     .padding(.horizontal).padding(.top, 8).padding(.bottom, 4)
                 }
@@ -262,7 +295,7 @@ struct CategoryLayout<Content: View>: View {
                 if let sort { SortMenu(sort: sort, showsLabel: false) }
             }
             .padding(.horizontal).padding(.vertical, 8)
-            if let search { SearchField(box: search).padding(.horizontal).padding(.bottom, 8) }
+            if let search, showsSearch { SearchField(box: search, focusesOnAppear: searchOpen).padding(.horizontal).padding(.bottom, 8) }
             content().frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .sheet(isPresented: $choosing) {
@@ -301,6 +334,7 @@ struct SearchBox {
 
 struct SearchField: View {
     let box: SearchBox
+    var focusesOnAppear = false
     @FocusState private var focused: Bool
 
     #if os(macOS)
@@ -328,6 +362,7 @@ struct SearchField: View {
         .background(Theme.raised, in: RoundedRectangle(cornerRadius: 10))
         .contentShape(Rectangle())
         .onTapGesture { focused = true }
+        .onAppear { if focusesOnAppear { focused = true } }
     }
 }
 
