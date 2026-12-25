@@ -6,17 +6,18 @@ struct HomeView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var downloads: DownloadManager
     let open: (Section) -> Void
+    private static let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 3)
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 VStack(spacing: 12) {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12)], spacing: 12) {
+                    LazyVGrid(columns: Self.columns, spacing: 12) {
                         tile(.live, count: model.channels.count, unit: "chaînes")
                         tile(.movies, count: model.movies.count, unit: "films")
                         tile(.series, count: model.series.count, unit: "séries")
                     }
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12)], spacing: 12) {
+                    LazyVGrid(columns: Self.columns, spacing: 12) {
                         shortcut(.guide)
                         shortcut(.downloads)
                         shortcut(.search)

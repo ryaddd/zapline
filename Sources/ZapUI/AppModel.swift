@@ -256,7 +256,7 @@ public final class AppModel: ObservableObject {
     }
 
     var movieCategories: [CategoryItem] {
-        [CategoryItem(name: Self.allGroup, count: movies.count), CategoryItem(name: Self.favoritesGroup)]
+        [CategoryItem(name: Self.allGroup, count: movies.count, label: "Tous"), CategoryItem(name: Self.favoritesGroup)]
             + movieGroups.map { CategoryItem(name: $0, count: moviesByGroup[$0]?.count) }
     }
 
@@ -477,8 +477,22 @@ public final class AppModel: ObservableObject {
         queue.add(DownloadItem(movie: movies[0]))
         queue.set("d1", .done, bytes: 734_000_000)
         queue.set("d2", .running)
-        downloads.loadDemo(queue)
         let arguments = ProcessInfo.processInfo.arguments
+        // `-essaiTelechargement=http://…` télécharge pour de vrai, puis lit le fichier reçu.
+        if let address = arguments.first(where: { $0.hasPrefix("-essaiTelechargement=") }).flatMap({ URL(string: String($0.dropFirst(21))) }) {
+            let item = DownloadItem(movie: Movie(id: "essai", sourceID: source.id, title: "Essai", group: "", locator: .direct(address)))
+            Task {
+                downloads.remove(item.id)
+                await downloads.start { _ in address }
+                downloads.add([item])
+                for _ in 0..<50 where downloads.file(for: item.id) == nil { try? await Task.sleep(nanoseconds: 100_000_000) }
+                let state = downloads.queue[item.id]
+                NSLog("%@", "ESSAI \(state?.state.rawValue ?? "absent") \(state?.bytes ?? 0) \(state?.failure ?? "")")
+                if let state, state.state == .done { playDownload(state) }
+            }
+            return
+        }
+        downloads.loadDemo(queue)
         if arguments.contains("-demoPlayer") { playing = item(for: list[0], in: list) }
     }
     #endif

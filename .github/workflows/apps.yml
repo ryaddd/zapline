@@ -52,6 +52,10 @@ jobs:
           photo guide -demo "-ecran=Guide TV"
           photo films -demo -ecran=Films
           photo lecteur -demo -demoPlayer
+          (cd Tests/Media && python3 -m http.server 8765 >/dev/null 2>&1 &)
+          photo hors-ligne -demo -essaiTelechargement=http://127.0.0.1:8765/demo.mp4
+          DONNEES=$(xcrun simctl get_app_container "$ID" fr.zapline.app data)
+          cmp Tests/Media/demo.mp4 "$DONNEES/Library/Application Support/Zapline/Downloads/"*.mp4 && echo "ESSAI iPhone : fichier identique"
           photo lecteur-vlc -demo -demoPlayer -demoVLC
       - name: Petites captures dans le journal
         if: always()
@@ -119,6 +123,10 @@ jobs:
           photo mac-films -demo -ecran=Films
           photo mac-telechargements -demo "-ecran=Téléchargements"
           photo mac-guide -demo "-ecran=Guide TV"
+          (cd Tests/Media && python3 -m http.server 8765 >/dev/null 2>&1 &)
+          photo mac-hors-ligne -demo -essaiTelechargement=http://127.0.0.1:8765/demo.mp4
+          grep ESSAI mac-hors-ligne.log
+          grep -q "ESSAI done $(stat -f %z Tests/Media/demo.mp4)" mac-hors-ligne.log
           photo mac-lecteur -demo -demoPlayer
           photo mac-lecteur-vlc -demo -demoPlayer -demoVLC -journalVLC
       - name: Petites captures dans le journal

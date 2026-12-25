@@ -140,6 +140,8 @@ struct EmptyState: View {
 struct CategoryItem: Identifiable, Equatable {
     let name: String
     var count: Int?
+    /// Texte affiché, s'il diffère du nom.
+    var label: String?
     var id: String { name }
 }
 
@@ -189,7 +191,7 @@ struct CategoryLayout<Content: View>: View {
         let selected = category.name == selection
         return Button { selection = category.name } label: {
             HStack(spacing: 6) {
-                Text(category.name).font(isWide ? .body : .footnote).fontWeight(selected ? .semibold : .regular)
+                Text(category.label ?? category.name).font(isWide ? .body : .footnote).fontWeight(selected ? .semibold : .regular)
                     .lineLimit(2).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
                 if isWide, let count = category.count {
