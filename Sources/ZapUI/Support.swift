@@ -175,14 +175,29 @@ struct CategoryLayout<Content: View>: View {
     @Binding var selection: String
     /// Tri proposé au-dessus du contenu, sur iPhone et iPad.
     var sort: Binding<VODSort>?
+    /// Recherche dans toute la rubrique, quelle que soit la catégorie ouverte.
+    var search: SearchBox?
     @ViewBuilder let content: () -> Content
+
+    private var isSearching: Bool { search.map { !SearchQuery($0.text.wrappedValue).isEmpty } ?? false }
+
+    /// Pendant une recherche, aucune catégorie n'est mise en avant ; en choisir une referme la recherche.
+    private var listSelection: Binding<String> {
+        Binding(get: { isSearching ? "" : selection }, set: {
+            search?.text.wrappedValue = ""
+            selection = $0
+        })
+    }
 
     #if os(macOS)
     var body: some View {
         HStack(spacing: 0) {
-            CategoryList(categories: categories, selection: $selection)
+            CategoryList(categories: categories, selection: listSelection)
                 .frame(width: 220).background(Theme.surface.opacity(0.55))
-            content().frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: 0) {
+                if let search { SearchField(box: search).frame(maxWidth: 420).frame(maxWidth: .infinity, alignment: .leading).padding([.horizontal, .top]) }
+                content().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
     }
     #else
@@ -207,19 +222,15 @@ struct CategoryLayout<Content: View>: View {
             VStack(spacing: 0) {
                 // iPhone couché : les barres du haut et du bas sont masquées, on change de rubrique ici.
                 if vertical == .compact, let sections { SectionBar(sections: sections) }
-                CategoryList(categories: categories, selection: $selection)
+                CategoryList(categories: categories, selection: listSelection)
             }
             .frame(width: 236)
             .background(Theme.surface.opacity(0.55))
             VStack(spacing: 0) {
-                if let sort {
-                    HStack {
-                        SortMenu(sort: sort, showsLabel: true)
-                        Spacer()
-                        if let current {
-                            Text(current.count.map { "\(current.title) (\($0.formatted()))" } ?? current.title)
-                                .font(.subheadline).foregroundStyle(Theme.secondary).lineLimit(1)
-                        }
+                if sort != nil || search != nil {
+                    HStack(spacing: 10) {
+                        if let search { SearchField(box: search) }
+                        if let sort { SortMenu(sort: sort, showsLabel: true) }
                     }
                     .padding(.horizontal).padding(.top, 8).padding(.bottom, 4)
                 }
@@ -251,13 +262,14 @@ struct CategoryLayout<Content: View>: View {
                 if let sort { SortMenu(sort: sort, showsLabel: false) }
             }
             .padding(.horizontal).padding(.vertical, 8)
+            if let search { SearchField(box: search).padding(.horizontal).padding(.bottom, 8) }
             content().frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .sheet(isPresented: $choosing) {
             VStack(spacing: 0) {
                 Text("Catégories").font(.headline).padding(.top, 22).padding(.bottom, 8)
-                CategoryList(categories: categories, selection: Binding(get: { selection }, set: {
-                    selection = $0
+                CategoryList(categories: categories, selection: Binding(get: { listSelection.wrappedValue }, set: {
+                    listSelection.wrappedValue = $0
                     choosing = false
                 }))
                 .padding(.horizontal, 8)
@@ -269,6 +281,65 @@ struct CategoryLayout<Content: View>: View {
         }
     }
     #endif
+}
+
+/// Le texte cherché et l'invite du champ.
+struct SearchBox {
+    let prompt: String
+    let text: Binding<String>
+
+    /// `-demoRecherche=…` remplit le champ pour les captures automatiques.
+    static var initialText: String {
+        #if DEBUG
+        if let argument = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("-demoRecherche=") }) {
+            return String(argument.dropFirst(15))
+        }
+        #endif
+        return ""
+    }
+}
+
+struct SearchField: View {
+    let box: SearchBox
+    @FocusState private var focused: Bool
+
+    #if os(macOS)
+    private let height: CGFloat = 34
+    #else
+    private let height: CGFloat = 44
+    #endif
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(focused ? Theme.accent : Theme.secondary)
+            TextField(box.prompt, text: box.text)
+                .textFieldStyle(.plain).focused($focused).submitLabel(.search).autocorrectionDisabled()
+            if !box.text.wrappedValue.isEmpty {
+                Button { box.text.wrappedValue = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.secondary)
+                        .frame(width: 32, height: height).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Effacer la recherche")
+            }
+        }
+        .padding(.leading, 12).padding(.trailing, 6)
+        .frame(height: height)
+        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 10))
+        .contentShape(Rectangle())
+        .onTapGesture { focused = true }
+    }
+}
+
+/// Rappelle que la recherche porte sur toute la rubrique.
+struct SearchCount: View {
+    let count: Int
+
+    var body: some View {
+        Text("\(count.formatted()) résultat\(count > 1 ? "s" : "") dans toutes les catégories")
+            .font(.subheadline).foregroundStyle(Theme.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
 }
 
 /// Les catégories, une par ligne, avec le nombre de titres.

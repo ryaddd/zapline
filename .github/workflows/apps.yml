@@ -58,6 +58,8 @@ jobs:
           photo guide -demo "-ecran=Guide TV"
           photo films -demo -ecran=Films
           photo categories -demo -ecran=Films -demoCategories
+          photo recherche-films -demo -ecran=Films -demoRecherche=nuit
+          photo recherche-direct -demo -ecran=Direct -demoRecherche=ci
           photo films-couche -demo -ecran=Films -paysage
           photo direct-couche -demo -ecran=Direct -paysage
           photo lecteur -demo -demoPlayer -demoCommandes
@@ -134,6 +136,7 @@ jobs:
           photo mac-maison -demo
           photo mac-direct -demo -ecran=Direct
           photo mac-films -demo -ecran=Films
+          photo mac-recherche -demo -ecran=Films -demoRecherche=nuit
           photo mac-telechargements -demo "-ecran=Téléchargements"
           photo mac-guide -demo "-ecran=Guide TV"
           (cd Tests/Media && python3 -m http.server 8765 >/dev/null 2>&1 &)

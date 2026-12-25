@@ -17,67 +17,110 @@ struct MoviesView: View {
         if model.movies.isEmpty {
             EmptyState(icon: "film", title: "Pas de films", message: "Ta source ne propose pas de films à la demande.")
         } else {
-            PosterBrowser(categories: model.movieCategories, group: $group, items: model.movies(in: group), sortKey: "triFilms") { MovieCard(movie: $0) }
+            PosterBrowser(categories: model.movieCategories, group: $group, items: model.movies(in: group), all: model.movies, prompt: "Chercher un film", sortKey: "triFilms") { MovieCard(movie: $0) }
         }
     }
 }
 
-/// Catégories, tri et grille d'affiches, communs aux films et aux séries.
+/// Catégories, recherche, tri et grille d'affiches, communs aux films et aux séries.
 private struct PosterBrowser<Item: VODItem, Card: View>: View {
     let categories: [CategoryItem]
     @Binding var group: String
     let items: [Item]
+    /// Toute la rubrique : la recherche ne s'arrête pas à la catégorie ouverte.
+    let all: [Item]
+    let prompt: String
     let card: (Item) -> Card
     @AppStorage private var sort: VODSort
-    @State private var sorted: (request: Request, items: [Item])?
+    @State private var query = SearchBox.initialText
+    @State private var prepared: (request: Request, items: [Item])?
 
-    /// Ce qui oblige à trier de nouveau.
+    /// Ce qui oblige à chercher ou à trier de nouveau.
     private struct Request: Equatable {
         let group: String
+        let search: SearchQuery
         let sort: VODSort
         let count: Int
         let first: String?
         let last: String?
+
+        var needsWork: Bool { !search.isEmpty || sort != .standard }
     }
 
-    init(categories: [CategoryItem], group: Binding<String>, items: [Item], sortKey: String, @ViewBuilder card: @escaping (Item) -> Card) {
+    init(categories: [CategoryItem], group: Binding<String>, items: [Item], all: [Item], prompt: String, sortKey: String,
+         @ViewBuilder card: @escaping (Item) -> Card) {
         self.categories = categories
         _group = group
         self.items = items
+        self.all = all
+        self.prompt = prompt
         self.card = card
         _sort = AppStorage(wrappedValue: .standard, sortKey)
     }
 
-    var body: some View {
+    private var request: Request {
         // Le Mac n'a pas de menu de tri : il garde l'ordre de la liste.
         #if os(macOS)
-        let request = Request(group: group, sort: .standard, count: items.count, first: items.first?.id, last: items.last?.id)
+        let order = VODSort.standard
         #else
-        let request = Request(group: group, sort: sort, count: items.count, first: items.first?.id, last: items.last?.id)
+        let order = sort
         #endif
-        let shown = request.sort == .standard ? items : sorted.flatMap { $0.request == request ? $0.items : nil }
-        CategoryLayout(categories: categories, selection: $group, sort: $sort) {
-            if items.isEmpty {
-                EmptyState(icon: "star", title: "Rien ici", message: group == AppModel.favoritesGroup
-                           ? "Touche l'étoile d'une fiche pour la retrouver ici." : "Cette catégorie est vide.")
-            } else if let shown {
-                ScrollView {
-                    LazyVGrid(columns: posterColumns, spacing: 18) {
-                        ForEach(shown) { card($0) }
+        let search = SearchQuery(query)
+        let source = search.isEmpty ? items : all
+        return Request(group: group, search: search, sort: order, count: source.count, first: source.first?.id, last: source.last?.id)
+    }
+
+    /// Rien tant que le travail n'est pas fini, sauf pendant la frappe : les résultats précédents restent affichés.
+    private func shown(for request: Request) -> [Item]? {
+        guard request.needsWork else { return items }
+        guard let prepared else { return nil }
+        let isTyping = !request.search.isEmpty && !prepared.request.search.isEmpty
+        return prepared.request == request || isTyping ? prepared.items : nil
+    }
+
+    var body: some View {
+        let request = self.request
+        let searching = !request.search.isEmpty
+        CategoryLayout(categories: categories, selection: $group, sort: $sort, search: SearchBox(prompt: prompt, text: $query)) {
+            if let shown = shown(for: request) {
+                if shown.isEmpty {
+                    empty(searching: searching)
+                } else {
+                    ScrollView {
+                        if searching { SearchCount(count: shown.count).padding(.horizontal).padding(.top, 8) }
+                        LazyVGrid(columns: posterColumns, spacing: 18) {
+                            ForEach(shown) { card($0) }
+                        }
+                        .padding()
                     }
-                    .padding()
+                    .scrollDismissesKeyboard(.immediately)
+                    .id("\(searching ? "recherche" : group)/\(request.sort.rawValue)")
                 }
-                .id("\(group)/\(request.sort.rawValue)")
             } else {
                 ProgressView()
             }
         }
-        // Des milliers de titres : le tri se fait hors de l'écran.
+        // Des milliers de titres : la recherche et le tri se font hors de l'écran.
         .task(id: request) {
-            guard request.sort != .standard else { return }
-            let all = items
-            let result = await Task.detached { request.sort.sorted(all) }.value
-            if !Task.isCancelled { sorted = (request, result) }
+            guard request.needsWork else {
+                prepared = nil
+                return
+            }
+            // Laisse finir la frappe avant de parcourir tout le catalogue.
+            if searching { try? await Task.sleep(nanoseconds: 200_000_000) }
+            guard !Task.isCancelled else { return }
+            let source = searching ? all : items
+            let result = await Task.detached { request.sort.sorted(request.search.filter(source) { $0.title }) }.value
+            if !Task.isCancelled { prepared = (request, result) }
+        }
+    }
+
+    @ViewBuilder private func empty(searching: Bool) -> some View {
+        if searching {
+            EmptyState(icon: "magnifyingglass", title: "Aucun résultat", message: "Essaie avec un autre mot, ou une partie du titre.")
+        } else {
+            EmptyState(icon: "star", title: "Rien ici", message: group == AppModel.favoritesGroup
+                       ? "Touche l'étoile d'une fiche pour la retrouver ici." : "Cette catégorie est vide.")
         }
     }
 }
@@ -174,7 +217,7 @@ struct SeriesListView: View {
         if model.series.isEmpty {
             EmptyState(icon: "rectangle.stack", title: "Pas de séries", message: "Ta source ne propose pas de séries.")
         } else {
-            PosterBrowser(categories: model.seriesCategories, group: $group, items: model.series(in: group), sortKey: "triSeries") { SeriesCard(series: $0) }
+            PosterBrowser(categories: model.seriesCategories, group: $group, items: model.series(in: group), all: model.series, prompt: "Chercher une série", sortKey: "triSeries") { SeriesCard(series: $0) }
         }
     }
 }
@@ -311,16 +354,16 @@ struct SearchView: View {
         // Laisse finir la frappe avant de parcourir tout le catalogue.
         try? await Task.sleep(nanoseconds: 250_000_000)
         guard !Task.isCancelled else { return }
-        let key = query.searchKey.trimmingCharacters(in: .whitespaces)
-        guard key.count >= 2 else {
+        let search = SearchQuery(query)
+        guard query.count >= 2, !search.isEmpty else {
             (channels, movies, series) = ([], [], [])
             return
         }
         let (allChannels, allMovies, allSeries) = (model.channels, model.movies, model.series)
         let found = await Task.detached {
-            (Array(allChannels.lazy.filter { $0.name.searchKey.contains(key) }.prefix(40)),
-             Array(allMovies.lazy.filter { $0.title.searchKey.contains(key) }.prefix(60)),
-             Array(allSeries.lazy.filter { $0.title.searchKey.contains(key) }.prefix(60)))
+            (Array(search.filter(allChannels) { $0.name }.prefix(40)),
+             Array(search.filter(allMovies) { $0.title }.prefix(60)),
+             Array(search.filter(allSeries) { $0.title }.prefix(60)))
         }.value
         guard !Task.isCancelled else { return }
         (channels, movies, series) = found

@@ -6,28 +6,61 @@ struct LiveView: View {
     @EnvironmentObject private var model: AppModel
     @State private var group = AppModel.allGroup
 
+    @State private var query = SearchBox.initialText
+    /// Chaînes trouvées ; `nil` tant qu'aucune recherche n'a abouti.
+    @State private var found: [Channel]?
+
     var body: some View {
-        let list = model.channels(in: group)
-        CategoryLayout(categories: model.channelCategories, selection: $group) {
-            if list.isEmpty {
-                EmptyState(icon: "tv.slash", title: "Aucune chaîne ici", message: emptyMessage)
-            } else {
-                // Une minute suffit pour faire avancer les barres de progression.
-                TimelineView(.periodic(from: .now, by: 60)) { context in
-                    ScrollView {
-                        LazyVStack(spacing: 2) {
-                            ForEach(list) { channel in
-                                ChannelRow(channel: channel, now: context.date) { model.play(channel, in: list) }
-                            }
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.bottom, 24)
-                    }
-                    .id(group)
+        let search = SearchQuery(query)
+        CategoryLayout(categories: model.channelCategories, selection: $group, search: SearchBox(prompt: "Chercher une chaîne", text: $query)) {
+            if search.isEmpty {
+                let list = model.channels(in: group)
+                if list.isEmpty {
+                    EmptyState(icon: "tv.slash", title: "Aucune chaîne ici", message: emptyMessage)
+                } else {
+                    rows(list, isSearch: false).id(group)
                 }
+            } else if let list = found {
+                if list.isEmpty {
+                    EmptyState(icon: "magnifyingglass", title: "Aucun résultat", message: "Essaie avec un autre mot, ou une partie du nom.")
+                } else {
+                    rows(list, isSearch: true)
+                }
+            } else {
+                ProgressView()
             }
         }
         .refreshable { await model.refreshAll() }
+        // Relancée aussi quand la liste des chaînes change.
+        .task(id: "\(query)/\(model.channels.count)") {
+            guard !search.isEmpty else {
+                found = nil
+                return
+            }
+            // Laisse finir la frappe avant de parcourir toutes les chaînes.
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            guard !Task.isCancelled else { return }
+            let all = model.channels
+            let result = await Task.detached { search.filter(all) { $0.name } }.value
+            if !Task.isCancelled { found = result }
+        }
+    }
+
+    private func rows(_ list: [Channel], isSearch: Bool) -> some View {
+        // Une minute suffit pour faire avancer les barres de progression.
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            ScrollView {
+                if isSearch { SearchCount(count: list.count).padding(.horizontal, 16).padding(.top, 8) }
+                LazyVStack(spacing: 2) {
+                    ForEach(list) { channel in
+                        ChannelRow(channel: channel, now: context.date) { model.play(channel, in: list) }
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.bottom, 24)
+            }
+            .scrollDismissesKeyboard(.immediately)
+        }
     }
 
     private var emptyMessage: String {
