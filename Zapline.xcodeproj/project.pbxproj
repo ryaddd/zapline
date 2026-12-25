@@ -19,7 +19,7 @@
 		978FEF0680AC2FB1F00F8BC2 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		C6B2906191625B80B3BB4BBA /* ZaplineApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ZaplineApp.swift; sourceTree = "<group>"; };
 		E221599052C11A7486E9F1F9 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		E423C61AA6469A7FF284ABB6 /* Zapline.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Zapline.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		E423C61AA6469A7FF284ABB6 /* Zapelio.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Zapelio.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F6F7076A6C32492961C4BEEA /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 /* End PBXFileReference section */
 
@@ -63,7 +63,7 @@
 		9D752D7EDA8610EF20FEB230 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				E423C61AA6469A7FF284ABB6 /* Zapline.app */,
+				E423C61AA6469A7FF284ABB6 /* Zapelio.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -101,7 +101,7 @@
 				2D7913A9B4FD0D02A27366C5 /* ZapUI */,
 			);
 			productName = Zapline;
-			productReference = E423C61AA6469A7FF284ABB6 /* Zapline.app */;
+			productReference = E423C61AA6469A7FF284ABB6 /* Zapelio.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -175,9 +175,9 @@
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 0.3.3;
+				MARKETING_VERSION = 0.4.0;
 				PRODUCT_BUNDLE_IDENTIFIER = fr.zapline.app;
-				PRODUCT_NAME = Zapline;
+				PRODUCT_NAME = Zapelio;
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
 				SUPPORTS_MACCATALYST = NO;
@@ -202,9 +202,9 @@
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 0.3.3;
+				MARKETING_VERSION = 0.4.0;
 				PRODUCT_BUNDLE_IDENTIFIER = fr.zapline.app;
-				PRODUCT_NAME = Zapline;
+				PRODUCT_NAME = Zapelio;
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
 				SUPPORTS_MACCATALYST = NO;

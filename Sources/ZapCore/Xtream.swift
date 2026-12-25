@@ -196,7 +196,7 @@ private func date(_ value: Any?) -> Date? {
 private func link(_ value: Any?) -> URL? { string(value).flatMap(M3UParser.makeURL) }
 
 public enum HTTP {
-    public static let userAgent = "Zapline/1.0"
+    public static let userAgent = "Zapelio/1.0"
 
     public static func request(_ url: URL) -> URLRequest {
         var request = URLRequest(url: url, timeoutInterval: 60)

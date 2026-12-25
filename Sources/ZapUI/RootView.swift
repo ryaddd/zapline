@@ -142,7 +142,7 @@ public struct RootView: View {
             case .settings: SettingsView()
             }
         }
-        .navigationTitle(section == .home ? "Zapline" : section.rawValue)
+        .navigationTitle(section == .home ? "Zapelio" : section.rawValue)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         // L'accueil est un menu à lui seul : ni barre du haut, ni barre d'onglets.

@@ -62,7 +62,7 @@ struct HomeView: View {
     private func logo(compact: Bool) -> some View {
         HStack(spacing: 14) {
             Image(systemName: "play.tv.fill").font(.system(size: compact ? 30 : 46)).foregroundStyle(Theme.accent)
-            Text("Zapline").font(.system(size: compact ? 30 : 44, weight: .heavy, design: .rounded))
+            Text("Zapelio").font(.system(size: compact ? 30 : 44, weight: .heavy, design: .rounded))
         }
         .accessibilityElement(children: .combine)
     }

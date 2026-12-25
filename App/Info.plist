@@ -4,7 +4,7 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key><string>fr</string>
 	<key>CFBundleLocalizations</key><array><string>fr</string></array>
-	<key>CFBundleDisplayName</key><string>Zapline</string>
+	<key>CFBundleDisplayName</key><string>Zapelio</string>
 	<key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>

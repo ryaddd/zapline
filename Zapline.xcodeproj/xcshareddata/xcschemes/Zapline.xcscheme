@@ -15,7 +15,7 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "CA73E0A7114B1ECDE5A4301E"
-               BuildableName = "Zapline.app"
+               BuildableName = "Zapelio.app"
                BlueprintName = "Zapline"
                ReferencedContainer = "container:Zapline.xcodeproj">
             </BuildableReference>
@@ -31,7 +31,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "CA73E0A7114B1ECDE5A4301E"
-            BuildableName = "Zapline.app"
+            BuildableName = "Zapelio.app"
             BlueprintName = "Zapline"
             ReferencedContainer = "container:Zapline.xcodeproj">
          </BuildableReference>
@@ -54,7 +54,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "CA73E0A7114B1ECDE5A4301E"
-            BuildableName = "Zapline.app"
+            BuildableName = "Zapelio.app"
             BlueprintName = "Zapline"
             ReferencedContainer = "container:Zapline.xcodeproj">
          </BuildableReference>
@@ -71,7 +71,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "CA73E0A7114B1ECDE5A4301E"
-            BuildableName = "Zapline.app"
+            BuildableName = "Zapelio.app"
             BlueprintName = "Zapline"
             ReferencedContainer = "container:Zapline.xcodeproj">
          </BuildableReference>

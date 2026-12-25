@@ -32,7 +32,7 @@ jobs:
         run: xcodebuild -project Zapline.xcodeproj -scheme Zapline -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build -clonedSourcePackagesDirPath paquets ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -quiet
       - name: Lancer et photographier
         run: |
-          APP=build/Build/Products/Debug-iphonesimulator/Zapline.app
+          APP=build/Build/Products/Debug-iphonesimulator/Zapelio.app
           cp Tests/Media/demo.* "$APP/"
           ID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
           xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID"
@@ -92,26 +92,26 @@ jobs:
           done
       - name: Signer pour un usage local
         run: |
-          cp Tests/Media/demo.* build/Build/Products/Debug/Zapline.app/Contents/Resources/
+          cp Tests/Media/demo.* build/Build/Products/Debug/Zapelio.app/Contents/Resources/
           for c in Debug Release; do
-            APP=build/Build/Products/$c/Zapline.app
+            APP=build/Build/Products/$c/Zapelio.app
             find "$APP/Contents/Frameworks" -maxdepth 1 -name '*.framework' -exec codesign --force --sign - {} \;
             find "$APP/Contents/MacOS" -name '*.dylib' -exec codesign --force --sign - {} \;
             codesign --force --sign - --entitlements App/Mac.entitlements "$APP"
             codesign --verify --deep --strict "$APP"
           done
-          lipo -archs build/Build/Products/Release/Zapline.app/Contents/MacOS/Zapline
-          ditto -c -k --keepParent build/Build/Products/Release/Zapline.app Zapline-Mac.zip
+          lipo -archs build/Build/Products/Release/Zapelio.app/Contents/MacOS/Zapelio
+          ditto -c -k --keepParent build/Build/Products/Release/Zapelio.app Zapelio-Mac.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: Zapline-Mac
-          path: Zapline-Mac.zip
+          name: Zapelio-Mac
+          path: Zapelio-Mac.zip
       - name: Lancer et photographier
         run: |
           mkdir captures
           photo() {
             nom=$1; shift
-            build/Build/Products/Debug/Zapline.app/Contents/MacOS/Zapline -AppleLanguages "(fr)" -AppleLocale fr_FR "$@" > "$nom.log" 2>&1 &
+            build/Build/Products/Debug/Zapelio.app/Contents/MacOS/Zapelio -AppleLanguages "(fr)" -AppleLocale fr_FR "$@" > "$nom.log" 2>&1 &
             pid=$!
             sleep 10
             screencapture -x "captures/$nom.png" || true
@@ -151,5 +151,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view mac >/dev/null 2>&1 || gh release create mac --target main --title "Zapline pour Mac" --notes "Toujours la dernière version. Au premier lancement : Réglages > Confidentialité et sécurité > Ouvrir quand même."
-          gh release upload mac Zapline-Mac.zip --clobber
+          gh release view mac >/dev/null 2>&1 || gh release create mac --target main --title "Zapelio pour Mac" --notes "Toujours la dernière version. Au premier lancement : Réglages > Confidentialité et sécurité > Ouvrir quand même."
+          gh release upload mac Zapelio-Mac.zip --clobber

@@ -441,7 +441,7 @@ public final class AppModel: ObservableObject {
         let center = UNUserNotificationCenter.current()
         do {
             guard try await center.requestAuthorization(options: [.alert, .sound]) else {
-                errorMessage = "Autorise les notifications de Zapline dans les réglages pour recevoir les rappels."
+                errorMessage = "Autorise les notifications de Zapelio dans les réglages pour recevoir les rappels."
                 return
             }
             let content = UNMutableNotificationContent()

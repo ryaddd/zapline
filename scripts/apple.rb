@@ -32,7 +32,7 @@ if $PROGRAM_NAME == __FILE__
   # Le filtre d'Apple accepte aussi les identifiants qui commencent pareil : on compare en entier.
   connus = appel(:Get, "bundleIds?filter[identifier]=#{BUNDLE}&limit=200")
   if connus.none? { |b| b['attributes']['identifier'] == BUNDLE }
-    appel(:Post, 'bundleIds', { data: { type: 'bundleIds', attributes: { identifier: BUNDLE, name: 'Zapline', platform: 'IOS' } } })
+    appel(:Post, 'bundleIds', { data: { type: 'bundleIds', attributes: { identifier: BUNDLE, name: 'Zapelio', platform: 'IOS' } } })
     puts 'Identifiant enregistré.'
   else
     puts 'Identifiant déjà enregistré.'

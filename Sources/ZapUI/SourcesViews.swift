@@ -9,7 +9,7 @@ struct WelcomeView: View {
     var body: some View {
         VStack(spacing: 16) {
             Image(systemName: "play.tv.fill").font(.system(size: 60)).foregroundStyle(Theme.accent)
-            Text("Zapline").font(.largeTitle.bold())
+            Text("Zapelio").font(.largeTitle.bold())
             Text("Ajoute ta playlist ou ton abonnement pour commencer. L'app ne fournit aucune chaîne.")
                 .multilineTextAlignment(.center).foregroundStyle(Theme.secondary).frame(maxWidth: 340)
             Button("Ajouter une source") { adding = true }.buttonStyle(.borderedProminent).controlSize(.large)

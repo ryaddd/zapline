@@ -32,7 +32,7 @@ struct DownloadsView: View {
                             ForEach(queue.movies) { row($0) }
                         }
                         #if os(macOS)
-                        Text("Laisse Zapline ouverte pendant un téléchargement.").font(.footnote).foregroundStyle(Theme.secondary).padding(.top, 12)
+                        Text("Laisse Zapelio ouverte pendant un téléchargement.").font(.footnote).foregroundStyle(Theme.secondary).padding(.top, 12)
                         #endif
                     }
                     .padding()
