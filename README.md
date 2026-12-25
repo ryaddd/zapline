@@ -21,6 +21,7 @@ Lecteur IPTV natif pour iPhone, iPad et Mac. L'app ne fournit aucune chaîne : c
 ## Compilation
 
 Rien ne se compile sur un ordinateur personnel : chaque envoi sur `main` lance `.github/workflows/apps.yml`, qui teste le
-moteur, compile les deux apps, prend des captures d'écran et fournit `Zapline-Mac.zip`.
+moteur, compile les deux apps, prend des captures d'écran et met à jour
+[Zapline-Mac.zip](https://github.com/ryaddd/zapline/releases/download/mac/Zapline-Mac.zip).
 
 VLCKit est sous licence LGPL 2.1 ; il est intégré sous forme de framework dynamique.
