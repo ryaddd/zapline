@@ -56,7 +56,7 @@ struct AddSourceView: View {
                     TextField("Guide TV XMLTV (facultatif)", text: $guideAddress).plainInput()
                 }
                 if let failure { Text(failure).foregroundStyle(.red) }
-                Text("Tes identifiants restent dans le trousseau de cet appareil.").font(.footnote).foregroundStyle(Theme.secondary)
+                Text("Tes identifiants restent sur cet appareil.").font(.footnote).foregroundStyle(Theme.secondary)
             }
             .formStyle(.grouped)
             .navigationTitle("Ajouter une source")

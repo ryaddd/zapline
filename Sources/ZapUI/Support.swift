@@ -19,7 +19,30 @@ enum Theme {
     static let secondary = Color(white: 0.66)
 }
 
-enum Keychain {
+/// Où sont gardés les identifiants : le trousseau sur iPhone, un fichier privé de l'app sur Mac.
+enum Secrets {
+    #if os(macOS)
+    private static let file = SecretFile(folder: FileManager.default
+        .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Zapline"))
+
+    static func save(_ secret: SourceSecret, for id: UUID) throws { try file.save(secret, for: id) }
+    static func delete(_ id: UUID) { try? file.delete(id) }
+
+    static func load(_ id: UUID) -> SourceSecret? {
+        if let secret = file.load(id) { return secret }
+        // Versions 0.3.2 et avant : on sort les identifiants du trousseau, une seule fois.
+        guard let secret = Keychain.load(id) else { return nil }
+        if (try? file.save(secret, for: id)) != nil { Keychain.delete(id) }
+        return secret
+    }
+    #else
+    static func save(_ secret: SourceSecret, for id: UUID) throws { try Keychain.save(secret, for: id) }
+    static func delete(_ id: UUID) { Keychain.delete(id) }
+    static func load(_ id: UUID) -> SourceSecret? { Keychain.load(id) }
+    #endif
+}
+
+private enum Keychain {
     private static let service = "fr.zapline.sources"
 
     private static func query(_ id: UUID) -> [CFString: Any] {

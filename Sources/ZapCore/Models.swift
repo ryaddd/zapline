@@ -1,6 +1,6 @@
 import Foundation
 
-/// Une source ajoutée par l'utilisateur. Les données sensibles (`SourceSecret`) sont gardées à part, dans le trousseau.
+/// Une source ajoutée par l'utilisateur. Les données sensibles (`SourceSecret`) sont gardées à part.
 public struct Source: Identifiable, Codable, Hashable, Sendable {
     public enum Kind: String, Codable, Sendable { case m3u, xtream, file }
 

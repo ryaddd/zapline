@@ -61,7 +61,7 @@ public final class AppModel: ObservableObject {
         #endif
         let store = self.store
         for source in sources {
-            secrets[source.id] = Keychain.load(source.id)
+            secrets[source.id] = Secrets.load(source.id)
             let name = Self.catalogFile(source.id)
             catalogs[source.id] = await Task.detached { store.load(Catalog.self, from: name) }.value
         }
@@ -83,7 +83,7 @@ public final class AppModel: ObservableObject {
         defer { busy = nil }
         let catalog = try await fetchCatalog(&source, secret)
         guard !catalog.isEmpty else { throw SourceError.unexpectedAnswer }
-        try Keychain.save(secret, for: source.id)
+        try Secrets.save(secret, for: source.id)
         secrets[source.id] = secret
         catalogs[source.id] = catalog
         sources.append(source)
@@ -162,7 +162,7 @@ public final class AppModel: ObservableObject {
         sources.removeAll { $0.id == source.id }
         catalogs[source.id] = nil
         secrets[source.id] = nil
-        Keychain.delete(source.id)
+        Secrets.delete(source.id)
         store.remove(Self.catalogFile(source.id))
         store.remove(Self.guideFile(source.id))
         library.forget(source: source.id)
