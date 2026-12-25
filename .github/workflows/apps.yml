@@ -40,7 +40,7 @@ jobs:
           mkdir captures
           photo() {
             nom=$1; shift
-            xcrun simctl launch --terminate-running-process "$ID" fr.zapline.app "$@" -AppleLanguages "(fr)" -AppleLocale fr_FR
+            xcrun simctl launch --terminate-running-process "$ID" fr.zapline.app -AppleLanguages "(fr)" -AppleLocale fr_FR "$@"
             sleep 9
             xcrun simctl io "$ID" screenshot "captures/$nom.png"
             xcrun simctl spawn "$ID" launchctl list | grep -q fr.zapline.app
@@ -100,7 +100,7 @@ jobs:
           mkdir captures
           photo() {
             nom=$1; shift
-            build/Build/Products/Debug/Zapline.app/Contents/MacOS/Zapline "$@" -AppleLanguages "(fr)" -AppleLocale fr_FR > "$nom.log" 2>&1 &
+            build/Build/Products/Debug/Zapline.app/Contents/MacOS/Zapline -AppleLanguages "(fr)" -AppleLocale fr_FR "$@" > "$nom.log" 2>&1 &
             pid=$!
             sleep 10
             screencapture -x "captures/$nom.png" || true

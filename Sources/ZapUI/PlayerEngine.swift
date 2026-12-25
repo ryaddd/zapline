@@ -265,7 +265,7 @@ final class VLCEngine: PlaybackEngine {
     private func stateChanged() {
         guard loaded else { return }
         #if DEBUG
-        print("VLC état \(player.state.rawValue) lecture \(player.isPlaying) image \(player.hasVideoOut) position \(position)")
+        NSLog("%@", "VLC état \(player.state.rawValue) lecture \(player.isPlaying) image \(player.hasVideoOut) position \(position)")
         #endif
         switch player.state {
         case .playing:
