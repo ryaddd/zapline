@@ -47,7 +47,10 @@ struct HomeView: View {
 
     private var header: some View {
         HStack {
+            // L'iPhone affiche déjà l'heure juste au-dessus.
+            #if os(macOS)
             TimelineView(.everyMinute) { Text($0.date.clock).monospacedDigit() }
+            #endif
             Spacer()
             if let date = model.shownSources.compactMap(\.expiresAt).min() {
                 Text("Abonnement jusqu'au \(date.formatted(date: .numeric, time: .omitted))")
