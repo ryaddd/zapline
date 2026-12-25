@@ -257,6 +257,13 @@ final class VLCEngine: PlaybackEngine {
     let canRecord = true
 
     init() {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-journalVLC") {
+            let logger = VLCConsoleLogger()
+            logger.level = .debug
+            player.libraryInstance.loggers = [logger]
+        }
+        #endif
         player.drawable = surface
         player.delegate = relay
         relay.onStateChange = { [weak self] in self?.stateChanged() }
@@ -264,9 +271,6 @@ final class VLCEngine: PlaybackEngine {
 
     private func stateChanged() {
         guard loaded else { return }
-        #if DEBUG
-        NSLog("%@", "VLC état \(player.state.rawValue) lecture \(player.isPlaying) image \(player.hasVideoOut) position \(position)")
-        #endif
         switch player.state {
         case .playing:
             if let start = pendingStart {

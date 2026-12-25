@@ -104,7 +104,7 @@ jobs:
             pid=$!
             sleep 10
             screencapture -x "captures/$nom.png" || true
-            tail -30 "$nom.log"
+            grep -iE "vout|opengl|pixel|display|decoder|error" "$nom.log" | cut -c1-220 | uniq | head -80 || true
             kill -0 $pid
             kill $pid; wait $pid || true
           }
@@ -112,7 +112,7 @@ jobs:
           photo mac-direct -demo
           photo mac-guide -demo "-ecran=Guide TV"
           photo mac-lecteur -demo -demoPlayer
-          photo mac-lecteur-vlc -demo -demoPlayer -demoVLC
+          photo mac-lecteur-vlc -demo -demoPlayer -demoVLC -journalVLC
       - name: Petites captures dans le journal
         if: always()
         run: |
