@@ -28,6 +28,11 @@ jobs:
           [ -n "$ASC_KEY_P8" ] || { echo "::error::Secret manquant : ASC_KEY_P8"; exit 1; }
           case "$ASC_KEY_P8" in *"BEGIN PRIVATE KEY"*"END PRIVATE KEY"*) ;; *) echo "::error::ASC_KEY_P8 incomplet : il faut tout le texte du fichier .p8"; exit 1;; esac
       - uses: actions/checkout@v4
+      - name: Identifiant et fiche Apple
+        if: ${{ !inputs.essai }}
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: ruby scripts/apple.rb
       - uses: actions/cache@v4
         with:
           path: paquets
