@@ -480,7 +480,8 @@ public final class AppModel: ObservableObject {
         for index in names.indices {
             var start = base.addingTimeInterval(Double(index % 4) * 600)
             for slot in 0..<14 {
-                let end = start.addingTimeInterval(Double(30 + (index * 7 + slot * 5) % 4 * 20) * 60)
+                let minutes: Int = 30 + (index * 7 + slot * 5) % 4 * 20
+                let end = start.addingTimeInterval(TimeInterval(minutes * 60))
                 xml += "<programme channel=\"c\(index)\" start=\"\(formatter.string(from: start))\" stop=\"\(formatter.string(from: end))\"><title>\(titles[(index + slot) % titles.count])</title><desc>Programme de démonstration.</desc></programme>"
                 start = end
             }
@@ -489,11 +490,16 @@ public final class AppModel: ObservableObject {
         try? Data((xml + "</tv>").utf8).write(to: file)
         guide = (try? GuideLoader.load(file: file, channels: list, from: base.addingTimeInterval(-3600), to: base.addingTimeInterval(86_400))) ?? Guide()
         sources = [source]
+        let movieTitles = ["L'heure bleue", "Marée haute", "Le dernier phare", "Nord", "Les vagabonds", "Orage", "La nuit des longs rivages (MULTI) FHD", "Abysses", "Sable", "Retour à Brume", "Zénith", "Contre-jour", "Le col", "Dernier métro pour l'aube"]
+        let movieGroups = ["FILMS RÉCEMMENT AJOUTÉS", "ANIMATION | FAMILIAL | ENFANTS", "DRAME", "COMÉDIE"]
+        let demoMovies: [Movie] = movieTitles.enumerated().map { index, title in
+            let rating: Double = 5 + Double(index % 5) * 0.8
+            return Movie(id: "\(source.id.uuidString)/movie/\(index)", sourceID: source.id, title: title, group: movieGroups[index % 4],
+                         rating: rating, addedAt: Date(), locator: .direct(sample))
+        }
         catalogs[source.id] = Catalog(
             channels: list,
-            movies: ["L'heure bleue", "Marée haute", "Le dernier phare", "Nord", "Les vagabonds", "Orage", "La nuit des longs rivages (MULTI) FHD", "Abysses", "Sable", "Retour à Brume", "Zénith", "Contre-jour", "Le col", "Dernier métro pour l'aube"].enumerated().map {
-                Movie(id: "\(source.id.uuidString)/movie/\($0.offset)", sourceID: source.id, title: $0.element, group: ["FILMS RÉCEMMENT AJOUTÉS", "ANIMATION | FAMILIAL | ENFANTS", "DRAME", "COMÉDIE"][$0.offset % 4], rating: 5 + Double($0.offset % 5) * 0.8, addedAt: Date(), locator: .direct(sample))
-            },
+            movies: demoMovies,
             series: ["Les îles", "Bureau 12", "Altitude"].enumerated().map {
                 Series(id: "\(source.id.uuidString)/series/\($0.offset)", sourceID: source.id, title: $0.element, group: "Séries",
                        episodes: [Episode(id: "e\($0.offset)", season: 1, number: 1, title: "Pilote", locator: .direct(sample))])

@@ -12,7 +12,7 @@ permissions:
 concurrency: testflight
 jobs:
   envoi:
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 40
     env:
       TEAM_ID: 5429J4LPRP
