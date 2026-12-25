@@ -53,6 +53,7 @@ jobs:
           photo guide -demo "-ecran=Guide TV"
           photo films -demo -ecran=Films
           photo lecteur -demo -demoPlayer -demoCommandes
+          photo paysage -demo -demoPlayer -demoCommandes -demoPleinEcran
           photo liste -demo -demoPlayer -demoListe
           (cd Tests/Media && python3 -m http.server 8765 >/dev/null 2>&1 &)
           photo hors-ligne -demo -essaiTelechargement=http://127.0.0.1:8765/demo.mp4
@@ -130,6 +131,7 @@ jobs:
           grep ESSAI mac-hors-ligne.log
           grep -q "ESSAI done $(stat -f %z Tests/Media/demo.mp4)" mac-hors-ligne.log
           photo mac-lecteur -demo -demoPlayer -demoCommandes
+          photo mac-plein-ecran -demo -demoPlayer -demoCommandes -demoPleinEcran
           photo mac-liste -demo -demoPlayer -demoListe
           photo mac-lecteur-vlc -demo -demoPlayer -demoVLC -journalVLC
       - name: Petites captures dans le journal

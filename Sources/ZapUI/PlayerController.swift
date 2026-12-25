@@ -17,6 +17,14 @@ final class PlayerController: ObservableObject {
     @Published var notice: String?
     @Published var fit: VideoFit = .fit { didSet { engine?.fit = fit } }
     @Published var isMuted = false { didSet { engine?.isMuted = isMuted } }
+    /// De 0 à 1, gardé d'une lecture à l'autre.
+    @Published var volume = UserDefaults.standard.object(forKey: "volume") as? Double ?? 1 {
+        didSet {
+            UserDefaults.standard.set(volume, forKey: "volume")
+            engine?.volume = volume
+            if isMuted, volume > 0 { isMuted = false }
+        }
+    }
 
     /// Appelé régulièrement pour les films et épisodes : identifiant, position, durée.
     var onProgress: ((String, Double, Double) -> Void)?
@@ -77,6 +85,7 @@ final class PlayerController: ObservableObject {
                      referrer: item.channel?.referrer, startAt: item.startAt)
         engine?.fit = fit
         engine?.isMuted = isMuted
+        engine?.volume = volume
     }
 
     private func handle(_ event: EngineEvent) {
@@ -131,6 +140,8 @@ final class PlayerController: ObservableObject {
                 let advance = engine.position - self.position
                 if self.phase == .loading, advance > 0.2, advance < 3 { self.handle(.playing) }
                 self.position = engine.position
+                // VLC ignore le volume tant que le son n'a pas démarré : on le lui redonne.
+                if abs(engine.volume - self.volume) > 0.02 { engine.volume = self.volume }
                 self.duration = engine.duration
                 seconds += 1
                 if seconds % 60 == 0 { self.retries = 0 }

@@ -5,7 +5,13 @@ import ZapCore
 struct PlayerView: View {
     @EnvironmentObject private var model: AppModel
     @StateObject private var controller = PlayerController()
+    @StateObject private var fullScreen = FullScreen()
     @State private var showControls = true
+    #if os(macOS)
+    @State private var lastPointer: CGPoint?
+    #else
+    @State private var showVolume = false
+    #endif
     @State private var showChannels = false
     /// Catégorie choisie dans la liste ; sinon celle de la chaîne en cours.
     @State private var panelGroup: String?
@@ -19,6 +25,15 @@ struct PlayerView: View {
         ZStack {
             VideoSurface(controller: controller).ignoresSafeArea()
             Color.clear.contentShape(Rectangle())
+                #if os(macOS)
+                .onContinuousHover { phase in
+                    guard case .active(let point) = phase else { return }
+                    // Un simple changement d'affichage déclenche aussi cet appel, sans que la souris ait bougé.
+                    defer { lastPointer = point }
+                    guard let last = lastPointer, hypot(point.x - last.x, point.y - last.y) > 1, !showChannels else { return }
+                    reveal()
+                }
+                #endif
                 .onTapGesture(count: 2) { doubleTap() }
                 .onTapGesture { showControls ? hide() : reveal() }
                 .gesture(DragGesture(minimumDistance: 50).onEnded { drag in
@@ -41,6 +56,9 @@ struct PlayerView: View {
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-demoListe") { togglePanel() }
             if ProcessInfo.processInfo.arguments.contains("-demoCommandes") { keepsControls = true }
+            if ProcessInfo.processInfo.arguments.contains("-demoPleinEcran") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { fullScreen.toggle() }
+            }
             #endif
         }
         .onChange(of: item) { new in
@@ -58,6 +76,9 @@ struct PlayerView: View {
             hideTask?.cancel()
             controller.close()
             keepAwake(false)
+            #if os(iOS)
+            fullScreen.leave()
+            #endif
         }
         .overlay(alignment: .top) {
             if let notice = controller.notice {
@@ -84,12 +105,25 @@ struct PlayerView: View {
                 Spacer()
                 if item.isLive { FavoriteButton(id: item.id) }
                 button("pip.enter", "Image dans l'image") { controller.togglePictureInPicture() }
+                #if os(iOS)
+                fullScreenButton
+                #endif
             }
             .padding(12)
             .background(LinearGradient(colors: [.black.opacity(0.8), .clear], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
             Spacer()
             VStack(alignment: .leading, spacing: 12) {
                 if item.isLive { liveInfo } else { scrubber }
+                #if os(iOS)
+                if showVolume {
+                    HStack(spacing: 12) {
+                        Image(systemName: "speaker.fill")
+                        SystemVolumeSlider().frame(height: 32)
+                        Image(systemName: "speaker.wave.3.fill")
+                    }
+                    .font(.subheadline)
+                }
+                #endif
                 HStack(spacing: 4) {
                     if item.isLive {
                         button("chevron.up", "Chaîne suivante") { zap(1) }
@@ -110,13 +144,45 @@ struct PlayerView: View {
                         .foregroundStyle(controller.isRecording ? .red : .white)
                     }
                     if item.channel != nil { channelsButton }
-                    button(controller.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill", "Couper le son") { controller.isMuted.toggle() }
+                    volumeControl
                     tracksMenu
+                    #if os(macOS)
+                    fullScreenButton
+                    #endif
                 }
             }
             .padding(14)
             .background(LinearGradient(colors: [.clear, .black.opacity(0.9)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
         }
+    }
+
+    private var volumeIcon: String {
+        if controller.isMuted || controller.volume == 0 { return "speaker.slash.fill" }
+        return controller.volume < 0.35 ? "speaker.wave.1.fill" : controller.volume < 0.7 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
+    }
+
+    @ViewBuilder private var volumeControl: some View {
+        #if os(macOS)
+        button(volumeIcon, controller.isMuted ? "Remettre le son" : "Couper le son") { controller.isMuted.toggle() }
+        Slider(value: Binding(get: { controller.isMuted ? 0 : controller.volume }, set: { controller.volume = $0 }), in: 0...1) { editing in
+            if editing { hideTask?.cancel() } else { reveal() }
+        }
+        .controlSize(.small)
+        .frame(width: 120)
+        .accessibilityLabel("Volume")
+        #else
+        button("speaker.wave.2.fill", "Volume") { withAnimation { showVolume.toggle() } }
+        #endif
+    }
+
+    private var fullScreenButton: some View {
+        button(fullScreen.isActive ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+               fullScreen.isActive ? "Quitter le plein écran" : "Plein écran") { fullScreen.toggle() }
+    }
+
+    private func changeVolume(_ step: Double) {
+        controller.volume = min(1, max(0, (controller.isMuted ? 0 : controller.volume) + step))
+        reveal()
     }
 
     private var showsRecordButton: Bool {
@@ -337,8 +403,10 @@ struct PlayerView: View {
             Button("") { item.channel != nil ? togglePanel() : controller.skip(-10) }.keyboardShortcut(.leftArrow, modifiers: [])
             Button("") { item.isLive ? previousChannel() : controller.skip(30) }.keyboardShortcut(.rightArrow, modifiers: [])
             Button("") { controller.isMuted.toggle() }.keyboardShortcut("m", modifiers: [])
-            Button("") { toggleFullScreen() }.keyboardShortcut("f", modifiers: [])
-            Button("") { if showChannels { togglePanel() } else { model.playing = nil } }.keyboardShortcut(.escape, modifiers: [])
+            Button("") { fullScreen.toggle() }.keyboardShortcut("f", modifiers: [])
+            Button("") { changeVolume(0.1) }.keyboardShortcut(.upArrow, modifiers: .command)
+            Button("") { changeVolume(-0.1) }.keyboardShortcut(.downArrow, modifiers: .command)
+            Button("") { escape() }.keyboardShortcut(.escape, modifiers: [])
         }
         .buttonStyle(.plain)
         .frame(width: 0, height: 0)
@@ -348,23 +416,26 @@ struct PlayerView: View {
 
     private func doubleTap() {
         #if os(macOS)
-        toggleFullScreen()
+        fullScreen.toggle()
         #else
         controller.fit = controller.fit == .fit ? .fill : .fit
         #endif
     }
 
-    private func toggleFullScreen() {
+    /// Échap ferme d'abord la liste, puis le plein écran, puis la vidéo.
+    private func escape() {
+        if showChannels { return togglePanel() }
         #if os(macOS)
-        NSApp.keyWindow?.toggleFullScreen(nil)
+        if fullScreen.isActive { return fullScreen.toggle() }
         #endif
+        model.playing = nil
     }
 
     private func reveal() {
         withAnimation(.easeOut(duration: 0.15)) { showControls = true }
         hideTask?.cancel()
         hideTask = Task {
-            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            try? await Task.sleep(nanoseconds: 3_500_000_000)
             // On garde les commandes tant que rien ne joue.
             if !Task.isCancelled, controller.phase == .playing, !keepsControls { hide() }
         }
@@ -373,6 +444,10 @@ struct PlayerView: View {
     private func hide() {
         hideTask?.cancel()
         withAnimation(.easeIn(duration: 0.2)) { showControls = false }
+        #if os(macOS)
+        // La souris revient toute seule dès qu'on la bouge. Dans la liste des chaînes, on en a besoin.
+        if !showChannels { NSCursor.setHiddenUntilMouseMoves(true) }
+        #endif
     }
 
     private func keepAwake(_ active: Bool) {
