@@ -56,6 +56,7 @@ jobs:
           photo paysage -demo -demoPlayer -demoCommandes -demoPleinEcran
           photo liste -demo -demoPlayer -demoListe
           (cd Tests/Media && python3 -m http.server 8765 >/dev/null 2>&1 &)
+          curl -s --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8765/demo.mp4
           photo hors-ligne -demo -essaiTelechargement=http://127.0.0.1:8765/demo.mp4
           DONNEES=$(xcrun simctl get_app_container "$ID" fr.zapline.app data)
           cmp Tests/Media/demo.mp4 "$DONNEES/Library/Application Support/Zapline/Downloads/"*.mp4 && echo "ESSAI iPhone : fichier identique"
@@ -127,6 +128,7 @@ jobs:
           photo mac-telechargements -demo "-ecran=Téléchargements"
           photo mac-guide -demo "-ecran=Guide TV"
           (cd Tests/Media && python3 -m http.server 8765 >/dev/null 2>&1 &)
+          curl -s --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8765/demo.mp4
           photo mac-hors-ligne -demo -essaiTelechargement=http://127.0.0.1:8765/demo.mp4
           grep ESSAI mac-hors-ligne.log
           grep -q "ESSAI done $(stat -f %z Tests/Media/demo.mp4)" mac-hors-ligne.log
