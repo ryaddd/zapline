@@ -28,6 +28,9 @@ public struct RootView: View {
     @State private var section: Section? = .home
     /// Écrans ouverts par-dessus l'accueil sur iPhone, où la barre du bas n'a que cinq places.
     @State private var homePath: [Section] = []
+    #if os(iOS)
+    @Environment(\.verticalSizeClass) private var vertical
+    #endif
 
     public init() {
         #if DEBUG
@@ -64,6 +67,13 @@ public struct RootView: View {
         .preferredColorScheme(.dark)
         .tint(Theme.accent)
         .task { await model.start() }
+        #if DEBUG && os(iOS)
+        .task {
+            guard ProcessInfo.processInfo.arguments.contains("-paysage") else { return }
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            FullScreen().toggle()
+        }
+        #endif
         .alert("Oups", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -128,8 +138,11 @@ public struct RootView: View {
         section = target
     }
 
-    @ViewBuilder private func screen(_ section: Section) -> some View {
-        Group {
+    private func screen(_ section: Section) -> some View {
+        #if os(iOS)
+        let isBrowser = [.live, .movies, .series].contains(section)
+        #endif
+        return Group {
             switch section {
             case .home: HomeView(open: open)
             case .live: LiveView()
@@ -146,7 +159,9 @@ public struct RootView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         // L'accueil est un menu à lui seul : ni barre du haut, ni barre d'onglets.
-        .toolbar(section == .home ? .hidden : .automatic, for: .navigationBar, .tabBar)
+        // iPhone couché, la hauteur manque : la colonne des catégories porte alors le choix de la rubrique.
+        .toolbar(section == .home || (vertical == .compact && isBrowser) ? .hidden : .automatic, for: .navigationBar, .tabBar)
+        .environment(\.sectionSwitch, isBrowser ? SectionSwitch(current: section, open: open) : nil)
         #endif
         .background(Theme.background)
     }

@@ -166,34 +166,128 @@ struct CategoryItem: Identifiable, Equatable {
     /// Texte affiché, s'il diffère du nom.
     var label: String?
     var id: String { name }
+    var title: String { label ?? name }
 }
 
-/// Catégories à gauche, contenu à droite.
+/// Catégories à gauche, contenu à droite. Sur un iPhone tenu droit, la colonne écraserait le contenu : un bouton l'ouvre.
 struct CategoryLayout<Content: View>: View {
     let categories: [CategoryItem]
     @Binding var selection: String
+    /// Tri proposé au-dessus du contenu, sur iPhone et iPad.
+    var sort: Binding<VODSort>?
     @ViewBuilder let content: () -> Content
-    @State private var filter = ""
 
     #if os(macOS)
-    private let width: CGFloat = 220
-    #else
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    private var width: CGFloat { sizeClass == .regular ? 210 : 112 }
-    #endif
-
     var body: some View {
         HStack(spacing: 0) {
-            column.frame(width: width).background(Theme.surface.opacity(0.55))
+            CategoryList(categories: categories, selection: $selection)
+                .frame(width: 220).background(Theme.surface.opacity(0.55))
             content().frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
+    #else
+    @Environment(\.horizontalSizeClass) private var horizontal
+    @Environment(\.verticalSizeClass) private var vertical
+    @Environment(\.sectionSwitch) private var sections
+    @State private var choosing = false
 
-    private var isWide: Bool { width > 150 }
+    private var current: CategoryItem? { categories.first { $0.name == selection } }
 
-    private var column: some View {
+    var body: some View {
+        Group {
+            if vertical == .compact || horizontal == .regular { columns } else { stacked }
+        }
+        #if DEBUG
+        .onAppear { if ProcessInfo.processInfo.arguments.contains("-demoCategories") { choosing = true } }
+        #endif
+    }
+
+    private var columns: some View {
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                // iPhone couché : les barres du haut et du bas sont masquées, on change de rubrique ici.
+                if vertical == .compact, let sections { SectionBar(sections: sections) }
+                CategoryList(categories: categories, selection: $selection)
+            }
+            .frame(width: 236)
+            .background(Theme.surface.opacity(0.55))
+            VStack(spacing: 0) {
+                if let sort {
+                    HStack {
+                        SortMenu(sort: sort, showsLabel: true)
+                        Spacer()
+                        if let current {
+                            Text(current.count.map { "\(current.title) (\($0.formatted()))" } ?? current.title)
+                                .font(.subheadline).foregroundStyle(Theme.secondary).lineLimit(1)
+                        }
+                    }
+                    .padding(.horizontal).padding(.top, 8).padding(.bottom, 4)
+                }
+                content().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+    }
+
+    private var stacked: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Button { choosing = true } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "list.bullet").foregroundStyle(Theme.accent)
+                        Text(current?.title ?? "Catégories").fontWeight(.semibold).lineLimit(1)
+                        Spacer(minLength: 0)
+                        if let count = current?.count {
+                            Text(count.formatted()).font(.subheadline.monospacedDigit()).foregroundStyle(Theme.secondary)
+                        }
+                        Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Theme.secondary)
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                    .background(Theme.raised, in: RoundedRectangle(cornerRadius: 12))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Choisir une catégorie")
+                if let sort { SortMenu(sort: sort, showsLabel: false) }
+            }
+            .padding(.horizontal).padding(.vertical, 8)
+            content().frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .sheet(isPresented: $choosing) {
+            VStack(spacing: 0) {
+                Text("Catégories").font(.headline).padding(.top, 22).padding(.bottom, 8)
+                CategoryList(categories: categories, selection: Binding(get: { selection }, set: {
+                    selection = $0
+                    choosing = false
+                }))
+                .padding(.horizontal, 8)
+            }
+            .background(Theme.surface.ignoresSafeArea())
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+            .preferredColorScheme(.dark)
+        }
+    }
+    #endif
+}
+
+/// Les catégories, une par ligne, avec le nombre de titres.
+private struct CategoryList: View {
+    let categories: [CategoryItem]
+    @Binding var selection: String
+    @State private var filter = ""
+
+    #if os(macOS)
+    private let rowHeight: CGFloat = 36
+    private let nameLines = 2
+    #else
+    private let rowHeight: CGFloat = 46
+    private let nameLines = 1
+    #endif
+
+    var body: some View {
         let key = filter.searchKey
-        return VStack(spacing: 0) {
+        VStack(spacing: 0) {
             // Un abonnement compte souvent plus de cent catégories.
             if categories.count > 15 {
                 TextField("Filtrer", text: $filter).textFieldStyle(.plain).font(.subheadline)
@@ -201,11 +295,14 @@ struct CategoryLayout<Content: View>: View {
                     .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))
                     .padding(8)
             }
-            ScrollView {
-                LazyVStack(spacing: 2) {
-                    ForEach(categories.filter { key.isEmpty || $0.name.searchKey.contains(key) }) { row($0) }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 2) {
+                        ForEach(categories.filter { key.isEmpty || $0.name.searchKey.contains(key) }) { row($0) }
+                    }
+                    .padding(.horizontal, 6).padding(.top, 6).padding(.bottom, 24)
                 }
-                .padding(.horizontal, 6).padding(.top, 6).padding(.bottom, 24)
+                .onAppear { proxy.scrollTo(selection, anchor: .center) }
             }
         }
     }
@@ -213,16 +310,16 @@ struct CategoryLayout<Content: View>: View {
     private func row(_ category: CategoryItem) -> some View {
         let selected = category.name == selection
         return Button { selection = category.name } label: {
-            HStack(spacing: 6) {
-                Text(category.label ?? category.name).font(isWide ? .body : .footnote).fontWeight(selected ? .semibold : .regular)
-                    .lineLimit(2).multilineTextAlignment(.leading)
+            HStack(spacing: 8) {
+                Text(category.title).fontWeight(selected ? .semibold : .regular)
+                    .lineLimit(nameLines).minimumScaleFactor(nameLines == 1 ? 0.8 : 1).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                if isWide, let count = category.count {
+                if let count = category.count {
                     Text(count.formatted()).font(.caption.monospacedDigit()).opacity(0.65)
                 }
             }
-            .padding(.horizontal, isWide ? 12 : 8)
-            .frame(maxWidth: .infinity, minHeight: isWide ? 36 : 44, alignment: .leading)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: rowHeight, alignment: .leading)
             .background(selected ? Theme.accent : .clear, in: RoundedRectangle(cornerRadius: 8))
             .foregroundStyle(selected ? Color.black : Color.white)
             .contentShape(Rectangle())
@@ -231,4 +328,72 @@ struct CategoryLayout<Content: View>: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
+
+#if os(iOS)
+struct SortMenu: View {
+    @Binding var sort: VODSort
+    let showsLabel: Bool
+
+    init(sort: Binding<VODSort>, showsLabel: Bool) {
+        _sort = sort
+        self.showsLabel = showsLabel
+    }
+
+    var body: some View {
+        Menu {
+            Picker("Trier", selection: $sort) {
+                ForEach(VODSort.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.up.arrow.down")
+                if showsLabel { Text(sort.label).font(.subheadline.weight(.medium)).lineLimit(1) }
+            }
+            .foregroundStyle(sort == .standard ? Color.white : Theme.accent)
+            .padding(.horizontal, 12)
+            .frame(minWidth: 46, minHeight: showsLabel ? 36 : 46)
+            .background(Theme.raised, in: RoundedRectangle(cornerRadius: showsLabel ? 10 : 12))
+        }
+        .accessibilityLabel("Trier : \(sort.label)")
+    }
+}
+
+/// La rubrique affichée et de quoi en changer.
+struct SectionSwitch {
+    let current: Section
+    let open: (Section) -> Void
+}
+
+private struct SectionSwitchKey: EnvironmentKey {
+    static let defaultValue: SectionSwitch? = nil
+}
+
+extension EnvironmentValues {
+    var sectionSwitch: SectionSwitch? {
+        get { self[SectionSwitchKey.self] }
+        set { self[SectionSwitchKey.self] = newValue }
+    }
+}
+
+private struct SectionBar: View {
+    let sections: SectionSwitch
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach([Section.home, .live, .movies, .series, .downloads]) { item in
+                Button { sections.open(item) } label: {
+                    Image(systemName: item.icon).font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(item == sections.current ? Theme.accent : Color.white)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(item.rawValue)
+                .accessibilityAddTraits(item == sections.current ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 6).padding(.top, 6)
+    }
+}
+#endif
 #endif

@@ -2,7 +2,12 @@
 import SwiftUI
 import ZapCore
 
+#if os(macOS)
 private let posterColumns = [GridItem(.adaptive(minimum: 108, maximum: 170), spacing: 12, alignment: .top)]
+#else
+/// Trois affiches de front sur un iPhone tenu droit, quatre à côté de la colonne quand il est couché.
+private let posterColumns = [GridItem(.adaptive(minimum: 100, maximum: 170), spacing: 12, alignment: .top)]
+#endif
 
 struct MoviesView: View {
     @EnvironmentObject private var model: AppModel
@@ -12,17 +17,97 @@ struct MoviesView: View {
         if model.movies.isEmpty {
             EmptyState(icon: "film", title: "Pas de films", message: "Ta source ne propose pas de films à la demande.")
         } else {
-            let movies = model.movies(in: group)
-            CategoryLayout(categories: model.movieCategories, selection: $group) {
+            PosterBrowser(categories: model.movieCategories, group: $group, items: model.movies(in: group), sortKey: "triFilms") { MovieCard(movie: $0) }
+        }
+    }
+}
+
+/// Catégories, tri et grille d'affiches, communs aux films et aux séries.
+private struct PosterBrowser<Item: VODItem, Card: View>: View {
+    let categories: [CategoryItem]
+    @Binding var group: String
+    let items: [Item]
+    let card: (Item) -> Card
+    @AppStorage private var sort: VODSort
+    @State private var sorted: (request: Request, items: [Item])?
+
+    /// Ce qui oblige à trier de nouveau.
+    private struct Request: Equatable {
+        let group: String
+        let sort: VODSort
+        let count: Int
+        let first: String?
+        let last: String?
+    }
+
+    init(categories: [CategoryItem], group: Binding<String>, items: [Item], sortKey: String, @ViewBuilder card: @escaping (Item) -> Card) {
+        self.categories = categories
+        _group = group
+        self.items = items
+        self.card = card
+        _sort = AppStorage(wrappedValue: .standard, sortKey)
+    }
+
+    var body: some View {
+        // Le Mac n'a pas de menu de tri : il garde l'ordre de la liste.
+        #if os(macOS)
+        let request = Request(group: group, sort: .standard, count: items.count, first: items.first?.id, last: items.last?.id)
+        #else
+        let request = Request(group: group, sort: sort, count: items.count, first: items.first?.id, last: items.last?.id)
+        #endif
+        let shown = request.sort == .standard ? items : sorted.flatMap { $0.request == request ? $0.items : nil }
+        CategoryLayout(categories: categories, selection: $group, sort: $sort) {
+            if items.isEmpty {
+                EmptyState(icon: "star", title: "Rien ici", message: group == AppModel.favoritesGroup
+                           ? "Touche l'étoile d'une fiche pour la retrouver ici." : "Cette catégorie est vide.")
+            } else if let shown {
                 ScrollView {
                     LazyVGrid(columns: posterColumns, spacing: 18) {
-                        ForEach(movies) { MovieCard(movie: $0) }
+                        ForEach(shown) { card($0) }
                     }
                     .padding()
                 }
-                .id(group)
+                .id("\(group)/\(request.sort.rawValue)")
+            } else {
+                ProgressView()
             }
         }
+        // Des milliers de titres : le tri se fait hors de l'écran.
+        .task(id: request) {
+            guard request.sort != .standard else { return }
+            let all = items
+            let result = await Task.detached { request.sort.sorted(all) }.value
+            if !Task.isCancelled { sorted = (request, result) }
+        }
+    }
+}
+
+/// Affiche et titre, avec la note sur iPhone.
+private struct PosterCard: View {
+    let title: String
+    let url: URL?
+    let rating: Double?
+    var progress: Double?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Poster(title: title, url: url)
+                #if os(iOS)
+                .overlay(alignment: .bottomLeading) {
+                    if let rating, rating > 0 {
+                        Text(rating.formatted(.number.precision(.fractionLength(1)))).font(.caption2.bold().monospacedDigit())
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 6).padding(.vertical, 3)
+                            .background(Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 6))
+                            .padding(6)
+                            .accessibilityLabel("Note \(rating.formatted(.number.precision(.fractionLength(1))))")
+                    }
+                }
+                #endif
+            if let progress { ThinProgress(value: progress) }
+            Text(title).font(.caption.weight(.medium)).lineLimit(2).multilineTextAlignment(.leading)
+        }
+        .contentShape(Rectangle())
     }
 }
 
@@ -31,12 +116,9 @@ struct MovieCard: View {
     let movie: Movie
 
     var body: some View {
+        let progress = model.library.progress[movie.id].flatMap { $0.isFinished ? nil : $0.fraction }
         NavigationLink { MovieDetailView(movie: movie) } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                Poster(title: movie.title, url: movie.poster)
-                if let progress = model.library.progress[movie.id], !progress.isFinished { ThinProgress(value: progress.fraction) }
-                Text(movie.title).font(.caption.weight(.medium)).lineLimit(2).multilineTextAlignment(.leading)
-            }
+            PosterCard(title: movie.title, url: movie.poster, rating: movie.rating, progress: progress)
         }
         .buttonStyle(.plain)
     }
@@ -92,16 +174,7 @@ struct SeriesListView: View {
         if model.series.isEmpty {
             EmptyState(icon: "rectangle.stack", title: "Pas de séries", message: "Ta source ne propose pas de séries.")
         } else {
-            let series = model.series(in: group)
-            CategoryLayout(categories: model.seriesCategories, selection: $group) {
-                ScrollView {
-                    LazyVGrid(columns: posterColumns, spacing: 18) {
-                        ForEach(series) { SeriesCard(series: $0) }
-                    }
-                    .padding()
-                }
-                .id(group)
-            }
+            PosterBrowser(categories: model.seriesCategories, group: $group, items: model.series(in: group), sortKey: "triSeries") { SeriesCard(series: $0) }
         }
     }
 }
@@ -111,10 +184,7 @@ struct SeriesCard: View {
 
     var body: some View {
         NavigationLink { SeriesDetailView(series: series) } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                Poster(title: series.title, url: series.poster)
-                Text(series.title).font(.caption.weight(.medium)).lineLimit(2).multilineTextAlignment(.leading)
-            }
+            PosterCard(title: series.title, url: series.poster, rating: series.rating)
         }
         .buttonStyle(.plain)
     }

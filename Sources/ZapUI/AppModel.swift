@@ -283,17 +283,17 @@ public final class AppModel: ObservableObject {
     }
 
     var channelCategories: [CategoryItem] {
-        [CategoryItem(name: Self.allGroup), CategoryItem(name: Self.favoritesGroup), CategoryItem(name: Self.recentGroup)]
+        [Self.allGroup, Self.favoritesGroup, Self.recentGroup].map { CategoryItem(name: $0, count: channels(in: $0).count) }
             + channelGroups.filter { !library.hiddenGroups.contains($0) }.map { CategoryItem(name: $0, count: channelsByGroup[$0]?.count) }
     }
 
     var movieCategories: [CategoryItem] {
-        [CategoryItem(name: Self.allGroup, count: movies.count, label: "Tous"), CategoryItem(name: Self.favoritesGroup)]
+        [CategoryItem(name: Self.allGroup, count: movies.count, label: "Tous"), CategoryItem(name: Self.favoritesGroup, count: movies(in: Self.favoritesGroup).count)]
             + movieGroups.map { CategoryItem(name: $0, count: moviesByGroup[$0]?.count) }
     }
 
     var seriesCategories: [CategoryItem] {
-        [CategoryItem(name: Self.allGroup, count: series.count), CategoryItem(name: Self.favoritesGroup)]
+        [CategoryItem(name: Self.allGroup, count: series.count), CategoryItem(name: Self.favoritesGroup, count: series(in: Self.favoritesGroup).count)]
             + seriesGroups.map { CategoryItem(name: $0, count: seriesByGroup[$0]?.count) }
     }
 
@@ -491,8 +491,8 @@ public final class AppModel: ObservableObject {
         sources = [source]
         catalogs[source.id] = Catalog(
             channels: list,
-            movies: ["L'heure bleue", "Marée haute", "Le dernier phare", "Nord", "Les vagabonds", "Orage"].enumerated().map {
-                Movie(id: "\(source.id.uuidString)/movie/\($0.offset)", sourceID: source.id, title: $0.element, group: $0.offset < 4 ? "Drame" : "Aventure", rating: 7.2, addedAt: Date(), locator: .direct(sample))
+            movies: ["L'heure bleue", "Marée haute", "Le dernier phare", "Nord", "Les vagabonds", "Orage", "La nuit des longs rivages (MULTI) FHD", "Abysses", "Sable", "Retour à Brume", "Zénith", "Contre-jour", "Le col", "Dernier métro pour l'aube"].enumerated().map {
+                Movie(id: "\(source.id.uuidString)/movie/\($0.offset)", sourceID: source.id, title: $0.element, group: ["FILMS RÉCEMMENT AJOUTÉS", "ANIMATION | FAMILIAL | ENFANTS", "DRAME", "COMÉDIE"][$0.offset % 4], rating: 5 + Double($0.offset % 5) * 0.8, addedAt: Date(), locator: .direct(sample))
             },
             series: ["Les îles", "Bureau 12", "Altitude"].enumerated().map {
                 Series(id: "\(source.id.uuidString)/series/\($0.offset)", sourceID: source.id, title: $0.element, group: "Séries",

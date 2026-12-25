@@ -52,6 +52,9 @@ jobs:
           photo compte -demo -ecran=Compte
           photo guide -demo "-ecran=Guide TV"
           photo films -demo -ecran=Films
+          photo categories -demo -ecran=Films -demoCategories
+          photo films-couche -demo -ecran=Films -paysage
+          photo direct-couche -demo -ecran=Direct -paysage
           photo lecteur -demo -demoPlayer -demoCommandes
           photo paysage -demo -demoPlayer -demoCommandes -demoPleinEcran
           photo liste -demo -demoPlayer -demoListe

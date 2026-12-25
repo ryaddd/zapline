@@ -36,7 +36,7 @@ target.build_configurations.each do |configuration|
     'IPHONEOS_DEPLOYMENT_TARGET' => '16.0',
     'MACOSX_DEPLOYMENT_TARGET' => '13.0',
     'SWIFT_VERSION' => '5.0',
-    'MARKETING_VERSION' => '0.4.0',
+    'MARKETING_VERSION' => '0.4.1',
     'CURRENT_PROJECT_VERSION' => '1',
     'GENERATE_INFOPLIST_FILE' => 'NO',
     'INFOPLIST_FILE' => 'App/Info.plist',
