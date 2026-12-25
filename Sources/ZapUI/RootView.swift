@@ -4,7 +4,7 @@ import ZapCore
 
 enum Section: String, CaseIterable, Identifiable {
     case home = "Accueil", live = "Direct", guide = "Guide TV", movies = "Films", series = "Séries", search = "Recherche"
-    case downloads = "Téléchargements", settings = "Réglages"
+    case downloads = "Téléchargements", account = "Compte", settings = "Réglages"
 
     var id: String { rawValue }
     var icon: String {
@@ -16,6 +16,7 @@ enum Section: String, CaseIterable, Identifiable {
         case .series: return "rectangle.stack"
         case .search: return "magnifyingglass"
         case .downloads: return "arrow.down.circle"
+        case .account: return "person.crop.circle"
         case .settings: return "gearshape"
         }
     }
@@ -35,7 +36,7 @@ public struct RootView: View {
         if let argument = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("-ecran=") }) {
             let wanted = Section(rawValue: String(argument.dropFirst(7))) ?? .home
             #if os(iOS)
-            if [.guide, .search, .settings].contains(wanted) { _homePath = State(initialValue: [wanted]) } else { _section = State(initialValue: wanted) }
+            if [.guide, .search, .account, .settings].contains(wanted) { _homePath = State(initialValue: [wanted]) } else { _section = State(initialValue: wanted) }
             #else
             _section = State(initialValue: wanted)
             #endif
@@ -85,13 +86,13 @@ public struct RootView: View {
 
     @ViewBuilder private var navigation: some View {
         #if os(macOS)
-        NavigationSplitView {
-            List(Section.allCases, selection: $section) { Label($0.rawValue, systemImage: $0.icon).tag($0) }
-                .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 240)
-        } detail: {
-            NavigationStack { screen(section ?? .home) }.id(section)
+        // L'accueil occupe toute la fenêtre ; la barre de gauche arrive une fois dans une rubrique.
+        if (section ?? .home) == .home {
+            NavigationStack { screen(.home) }
+                .toolbar(model.playing == nil ? .automatic : .hidden, for: .windowToolbar)
+        } else {
+            sections
         }
-        .toolbar(model.playing == nil ? .automatic : .hidden, for: .windowToolbar)
         #else
         TabView(selection: Binding(get: { section ?? .home }, set: { section = $0 })) {
             NavigationStack(path: $homePath) {
@@ -108,9 +109,21 @@ public struct RootView: View {
         #endif
     }
 
+    #if os(macOS)
+    private var sections: some View {
+        NavigationSplitView {
+            List(Section.allCases, selection: $section) { Label($0.rawValue, systemImage: $0.icon).tag($0) }
+                .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 240)
+        } detail: {
+            NavigationStack { screen(section ?? .home) }.id(section)
+        }
+        .toolbar(model.playing == nil ? .automatic : .hidden, for: .windowToolbar)
+    }
+    #endif
+
     private func open(_ target: Section) {
         #if os(iOS)
-        if [.guide, .search, .settings].contains(target) { return homePath.append(target) }
+        if [.guide, .search, .account, .settings].contains(target) { return homePath.append(target) }
         #endif
         section = target
     }
@@ -125,23 +138,17 @@ public struct RootView: View {
             case .series: SeriesListView()
             case .search: SearchView()
             case .downloads: DownloadsView()
+            case .account: AccountView()
             case .settings: SettingsView()
             }
         }
         .navigationTitle(section == .home ? "Zapline" : section.rawValue)
         #if os(iOS)
-        .navigationBarTitleDisplayMode(section == .home ? .large : .inline)
+        .navigationBarTitleDisplayMode(.inline)
+        // L'accueil est un menu à lui seul : ni barre du haut, ni barre d'onglets.
+        .toolbar(section == .home ? .hidden : .automatic, for: .navigationBar, .tabBar)
         #endif
         .background(Theme.background)
-        #if os(iOS)
-        .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                if section == .home {
-                    Button { homePath.append(.settings) } label: { Image(systemName: "gearshape") }.accessibilityLabel("Réglages")
-                }
-            }
-        }
-        #endif
     }
 }
 

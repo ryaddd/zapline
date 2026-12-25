@@ -2,68 +2,150 @@
 import SwiftUI
 import ZapCore
 
+/// Écran d'entrée : de grandes tuiles, puis ce qu'on regardait en faisant défiler.
 struct HomeView: View {
     @EnvironmentObject private var model: AppModel
-    @EnvironmentObject private var downloads: DownloadManager
+    @State private var choosing = false
     let open: (Section) -> Void
-    private static let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 3)
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                VStack(spacing: 12) {
-                    LazyVGrid(columns: Self.columns, spacing: 12) {
-                        tile(.live, count: model.channels.count, unit: "chaînes")
-                        tile(.movies, count: model.movies.count, unit: "films")
-                        tile(.series, count: model.series.count, unit: "séries")
+        GeometryReader { proxy in
+            let size = proxy.size
+            let isWide = size.width > size.height && size.width > 640
+            ScrollView {
+                VStack(spacing: 28) {
+                    VStack(spacing: isWide ? 20 : 16) {
+                        header
+                        Spacer(minLength: 0)
+                        logo(compact: size.height < 480)
+                        if isWide { wideMenu(height: min(430, max(210, size.height * 0.54))) } else { tallMenu }
+                        Spacer(minLength: 0)
+                        Text("v\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
+                            .font(.caption).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .trailing)
                     }
-                    LazyVGrid(columns: Self.columns, spacing: 12) {
-                        shortcut(.guide)
-                        shortcut(.downloads)
-                        shortcut(.search)
+                    .padding(.horizontal, isWide ? 32 : 16)
+                    .padding(.top, 12)
+                    // Laisse dépasser le titre suivant, pour montrer qu'on peut faire défiler.
+                    .frame(minHeight: max(0, size.height - 64))
+                    resume
+                    channels
+                    if !model.recentMovies.isEmpty {
+                        shelf("Films ajoutés récemment", all: .movies) { ForEach(model.recentMovies) { MovieCard(movie: $0).frame(width: 120) } }
+                    }
+                    if !model.recentSeries.isEmpty {
+                        shelf("Séries mises à jour", all: .series) { ForEach(model.recentSeries) { SeriesCard(series: $0).frame(width: 120) } }
                     }
                 }
-                .padding(.horizontal)
-                resume
-                channels
-                if !model.recentMovies.isEmpty {
-                    shelf("Films ajoutés récemment", all: .movies) { ForEach(model.recentMovies) { MovieCard(movie: $0).frame(width: 120) } }
-                }
-                if !model.recentSeries.isEmpty {
-                    shelf("Séries mises à jour", all: .series) { ForEach(model.recentSeries) { SeriesCard(series: $0).frame(width: 120) } }
-                }
+                .padding(.bottom, 32)
             }
-            .padding(.vertical)
         }
-        .refreshable { await model.refreshAll() }
+        .background { HomeBackground() }
+        .sheet(isPresented: $choosing) { SourcePicker() }
     }
 
-    private func tile(_ section: Section, count: Int, unit: String) -> some View {
-        Button { open(section) } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                Image(systemName: section.icon).font(.title2.weight(.semibold))
-                Spacer(minLength: 14)
-                Text(section.rawValue).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.7)
-                Text("\(count.formatted()) \(unit)").font(.caption).opacity(0.75).lineLimit(1).minimumScaleFactor(0.7)
+    // MARK: - Haut de page
+
+    private var header: some View {
+        HStack {
+            TimelineView(.everyMinute) { Text($0.date.clock).monospacedDigit() }
+            Spacer()
+            if let date = model.shownSources.compactMap(\.expiresAt).min() {
+                Text("Abonnement jusqu'au \(date.formatted(date: .numeric, time: .omitted))")
             }
-            .foregroundStyle(section == .live ? Color.black : Color.white)
-            .padding(14)
-            .frame(maxWidth: .infinity, minHeight: 124, alignment: .leading)
-            .background(section == .live ? Theme.accent : Theme.raised, in: RoundedRectangle(cornerRadius: 16))
+        }
+        .font(.headline)
+    }
+
+    private func logo(compact: Bool) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: "play.tv.fill").font(.system(size: compact ? 30 : 46)).foregroundStyle(Theme.accent)
+            Text("Zapline").font(.system(size: compact ? 30 : 44, weight: .heavy, design: .rounded))
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: - Tuiles
+
+    private func wideMenu(height: CGFloat) -> some View {
+        HStack(spacing: 14) {
+            liveTile.frame(maxWidth: .infinity)
+            VStack(spacing: 14) { tileRows }.frame(maxWidth: .infinity).layoutPriority(1).frame(minWidth: 320)
+            VStack(spacing: 12) { actions }.frame(width: 200)
+        }
+        .frame(height: height)
+        .frame(maxWidth: 1080)
+    }
+
+    private var tallMenu: some View {
+        VStack(spacing: 12) {
+            liveTile.frame(height: 136)
+            VStack(spacing: 12) { tileRows }.frame(height: 312)
+            VStack(spacing: 10) { actions }.frame(height: 164)
+        }
+    }
+
+    private var liveTile: some View {
+        tile("En direct", "play.tv", count: model.channels.count, isMain: true) { open(.live) }
+    }
+
+    @ViewBuilder private var tileRows: some View {
+        HStack(spacing: 12) {
+            tile("Films", Section.movies.icon, count: model.movies.count) { open(.movies) }
+            tile("Séries", Section.series.icon, count: model.series.count) { open(.series) }
+        }
+        HStack(spacing: 12) {
+            tile("Téléchargements", Section.downloads.icon) { open(.downloads) }
+            tile("Guide TV", Section.guide.icon) { open(.guide) }
+        }
+        HStack(spacing: 12) {
+            tile("Compte", Section.account.icon) { open(.account) }
+            tile("Changer de liste", "arrow.left.arrow.right") { choosing = true }
+        }
+    }
+
+    @ViewBuilder private var actions: some View {
+        action("Recherche", Section.search.icon) { open(.search) }
+        action("Réglages", Section.settings.icon) { open(.settings) }
+        action(model.busy == nil ? "Recharger" : "Mise à jour…", "arrow.clockwise") { Task { await model.refreshAll() } }
+            .disabled(model.busy != nil)
+        #if os(macOS)
+        action("Quitter", "power") { NSApp.terminate(nil) }
+        #endif
+    }
+
+    private func tile(_ title: String, _ icon: String, count: Int? = nil, isMain: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: isMain ? 12 : 7) {
+                Image(systemName: icon).font(.system(size: isMain ? 52 : 26, weight: .medium))
+                Text(title).font(isMain ? .title.bold() : .headline).lineLimit(1).minimumScaleFactor(0.7)
+                if let count { Text(count.formatted()).font(.caption.monospacedDigit()).opacity(0.7) }
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .foregroundStyle(isMain ? Color.black : Color.white)
+            .background(isMain ? Theme.accent : Theme.raised.opacity(0.9), in: RoundedRectangle(cornerRadius: 18))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
 
-    private func shortcut(_ section: Section) -> some View {
-        Button { open(section) } label: {
-            Label(section == .downloads ? "Hors ligne" : section.rawValue, systemImage: section.icon)
-                .font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)
-                .padding(.horizontal, 8)
-                .frame(maxWidth: .infinity, minHeight: 46)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+    private func action(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon).frame(width: 24)
+                Text(title).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .font(.headline)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background { RoundedRectangle(cornerRadius: 14).strokeBorder(Color.white.opacity(0.22), lineWidth: 1.5) }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
+
+    // MARK: - Plus bas
 
     @ViewBuilder private var resume: some View {
         let started = model.startedItems
@@ -122,6 +204,80 @@ struct HomeView: View {
                 LazyHStack(alignment: .top, spacing: 12) { content() }.padding(.horizontal)
             }
         }
+    }
+}
+
+private struct HomeBackground: View {
+    var body: some View {
+        ZStack {
+            Theme.background
+            RadialGradient(colors: [Theme.accent.opacity(0.24), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 720)
+            RadialGradient(colors: [Color(red: 0.16, green: 0.25, blue: 0.55).opacity(0.5), .clear], center: .topLeading, startRadius: 0, endRadius: 760)
+        }
+        .ignoresSafeArea()
+    }
+}
+
+/// Choisit la liste de lecture affichée.
+private struct SourcePicker: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var adding = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if model.sources.count > 1 { row("Toutes les listes", isOn: model.library.activeSource == nil) { model.show(nil) } }
+                ForEach(model.sources) { source in
+                    row(source.name, isOn: model.shownSources == [source]) { model.show(source) }
+                }
+                Button { adding = true } label: { Label("Ajouter une liste", systemImage: "plus") }
+            }
+            .navigationTitle("Changer de liste")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
+        }
+        .frame(minWidth: 320, idealWidth: 420, minHeight: 320)
+        .sheet(isPresented: $adding) { AddSourceView() }
+    }
+
+    private func row(_ title: String, isOn: Bool, choose: @escaping () -> Void) -> some View {
+        Button {
+            choose()
+            dismiss()
+        } label: {
+            HStack {
+                Text(title)
+                Spacer()
+                if isOn { Image(systemName: "checkmark").foregroundStyle(Theme.accent) }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+struct AccountView: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        Form {
+            ForEach(model.sources) { source in
+                let account = model.account(of: source)
+                let counts = model.counts(of: source)
+                SwiftUI.Section(source.name) {
+                    if let server = account.server { LabeledContent("Serveur", value: server) }
+                    if let username = account.username { LabeledContent("Identifiant", value: username) }
+                    if let date = source.expiresAt { LabeledContent("Expire le", value: date.formatted(date: .long, time: .omitted)) }
+                    if let count = source.maxConnections { LabeledContent("Écrans en même temps", value: count.formatted()) }
+                    LabeledContent("Chaînes", value: counts.channels.formatted())
+                    LabeledContent("Films", value: counts.movies.formatted())
+                    LabeledContent("Séries", value: counts.series.formatted())
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
     }
 }
 #endif

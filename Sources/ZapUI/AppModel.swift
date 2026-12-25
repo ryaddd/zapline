@@ -87,6 +87,11 @@ public final class AppModel: ObservableObject {
         secrets[source.id] = secret
         catalogs[source.id] = catalog
         sources.append(source)
+        // Une liste était choisie : on passe à celle qui vient d'être ajoutée, sinon elle resterait invisible.
+        if library.activeSource != nil {
+            library.activeSource = source.id
+            saveLibrary()
+        }
         persist(source)
         rebuild()
         Task { await loadGuides(force: false) }
@@ -102,6 +107,11 @@ public final class AppModel: ObservableObject {
         guard !catalog.isEmpty else { throw M3UParser.ParseError.notAPlaylist }
         catalogs[id] = catalog
         sources.append(source)
+        // Une liste était choisie : on passe à celle qui vient d'être ajoutée, sinon elle resterait invisible.
+        if library.activeSource != nil {
+            library.activeSource = source.id
+            saveLibrary()
+        }
         persist(source)
         rebuild()
         Task { await loadGuides(force: false) }
@@ -173,8 +183,30 @@ public final class AppModel: ObservableObject {
     private static func catalogFile(_ id: UUID) -> String { "catalog-\(id.uuidString).json" }
     private static func guideFile(_ id: UUID) -> String { "guide-\(id.uuidString)" }
 
+    /// Les listes affichées : celle qui est choisie, ou toutes.
+    var shownSources: [Source] {
+        let chosen = sources.filter { $0.id == library.activeSource }
+        return chosen.isEmpty ? sources : chosen
+    }
+
+    func show(_ source: Source?) {
+        library.activeSource = source?.id
+        saveLibrary()
+        rebuild()
+    }
+
+    /// Ce que contient une liste, pour la page du compte.
+    func counts(of source: Source) -> (channels: Int, movies: Int, series: Int) {
+        let catalog = catalogs[source.id]
+        return (catalog?.channels.count ?? 0, catalog?.movies.count ?? 0, catalog?.series.count ?? 0)
+    }
+
+    func account(of source: Source) -> (server: String?, username: String?) {
+        (secrets[source.id]?.url.host, secrets[source.id]?.username)
+    }
+
     private func rebuild() {
-        let ordered = sources.compactMap { catalogs[$0.id] }
+        let ordered = shownSources.compactMap { catalogs[$0.id] }
         let all = ordered.flatMap(\.channels)
         channelsByID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         channelGroups = all.uniqued(by: \.group)
@@ -427,7 +459,8 @@ public final class AppModel: ObservableObject {
     #if DEBUG
     /// Données inventées, seulement pour les captures d'écran automatiques.
     private func loadDemo() {
-        let source = Source(name: "Démo", kind: .m3u)
+        var source = Source(name: "Démo", kind: .m3u)
+        source.expiresAt = Date().addingTimeInterval(200 * 86_400)
         let names = ["Une Info", "Canal Sud", "Ciné Nuit", "Sport Plus", "Planète Doc", "Kids Club", "Musique Live", "Régions 3", "Éco Matin", "Rétro TV", "Cuisine+", "Voyage"]
         let groups = ["Généralistes", "Généralistes", "Cinéma", "Sport", "Documentaires", "Enfants", "Musique", "Généralistes", "Info", "Cinéma", "Découverte", "Découverte"]
         let titles = ["Le journal", "Grand format", "Les routes du sud", "Match du soir", "Terres sauvages", "La grande soirée", "Enquête", "Dernière séance"]

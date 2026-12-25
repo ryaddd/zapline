@@ -275,7 +275,11 @@ final class LibraryTests: XCTestCase {
 
         let source = UUID()
         library.toggleFavorite("\(source.uuidString)/live/1")
+        library.activeSource = source
+        library.forget(source: UUID())
+        XCTAssertEqual(library.activeSource, source)
         library.forget(source: source)
+        XCTAssertNil(library.activeSource)
         XCTAssertEqual(library.favorites, ["y"])
     }
 
@@ -285,6 +289,7 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(library.favorites, ["a"])
         XCTAssertEqual(library.hiddenGroups, ["G"])
         XCTAssertTrue(library.startedEpisodes.isEmpty)
+        XCTAssertNil(library.activeSource)
     }
 
     func testDiskRoundTrip() throws {

@@ -34,6 +34,8 @@ public struct UserLibrary: Codable, Sendable {
     public var progress: [String: WatchProgress] = [:]
     public var hiddenGroups: Set<String> = []
     public var startedEpisodes: [String: StartedEpisode] = [:]
+    /// Liste de lecture affichée. Rien : toutes les listes ensemble.
+    public var activeSource: UUID?
 
     public init() {}
 
@@ -45,6 +47,7 @@ public struct UserLibrary: Codable, Sendable {
         progress = try values.decodeIfPresent([String: WatchProgress].self, forKey: .progress) ?? [:]
         hiddenGroups = try values.decodeIfPresent(Set<String>.self, forKey: .hiddenGroups) ?? []
         startedEpisodes = try values.decodeIfPresent([String: StartedEpisode].self, forKey: .startedEpisodes) ?? [:]
+        activeSource = try values.decodeIfPresent(UUID.self, forKey: .activeSource)
     }
 
     public mutating func toggleFavorite(_ id: String) {
@@ -74,6 +77,7 @@ public struct UserLibrary: Codable, Sendable {
     }
 
     public mutating func forget(source id: UUID) {
+        if activeSource == id { activeSource = nil }
         let prefix = id.uuidString + "/"
         favorites.removeAll { $0.hasPrefix(prefix) }
         recentChannels.removeAll { $0.hasPrefix(prefix) }

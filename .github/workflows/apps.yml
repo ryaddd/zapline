@@ -49,6 +49,7 @@ jobs:
           photo maison -demo
           photo direct -demo -ecran=Direct
           photo telechargements -demo "-ecran=Téléchargements"
+          photo compte -demo -ecran=Compte
           photo guide -demo "-ecran=Guide TV"
           photo films -demo -ecran=Films
           photo lecteur -demo -demoPlayer
