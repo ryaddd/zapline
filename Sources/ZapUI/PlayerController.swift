@@ -65,6 +65,7 @@ final class PlayerController: ObservableObject {
     private func next() {
         guard let item, !attempts.isEmpty else { return }
         let attempt = attempts.removeFirst()
+        position = 0
         phase = .loading
         loadingSince = Date()
         if (engine is VLCEngine) != attempt.useVLC || engine == nil {
@@ -126,6 +127,9 @@ final class PlayerController: ObservableObject {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 guard let self, let engine = self.engine else { return }
+                // VLC ne signale pas toujours la fin du chargement : si la position avance, c'est que ça joue.
+                let advance = engine.position - self.position
+                if self.phase == .loading, advance > 0.2, advance < 3 { self.handle(.playing) }
                 self.position = engine.position
                 self.duration = engine.duration
                 seconds += 1

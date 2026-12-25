@@ -26,10 +26,10 @@ public struct RootView: View {
 
     public init() {
         #if DEBUG
-        // Les captures automatiques choisissent leur écran : `-ecran "Guide TV"`.
-        let arguments = ProcessInfo.processInfo.arguments
-        if let index = arguments.firstIndex(of: "-ecran"), index + 1 < arguments.count {
-            _section = State(initialValue: Section(rawValue: arguments[index + 1]) ?? .live)
+        // Les captures automatiques choisissent leur écran : `-ecran=Guide TV`.
+        // En un seul mot : sur Mac, un argument sans tiret est pris pour un document à ouvrir.
+        if let argument = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("-ecran=") }) {
+            _section = State(initialValue: Section(rawValue: String(argument.dropFirst(7))) ?? .live)
         }
         #endif
     }
@@ -81,6 +81,7 @@ public struct RootView: View {
         } detail: {
             NavigationStack { screen(section ?? .live) }.id(section)
         }
+        .toolbar(model.playing == nil ? .automatic : .hidden, for: .windowToolbar)
         #else
         TabView(selection: Binding(get: { section ?? .live }, set: { section = $0 })) {
             ForEach([Section.live, .guide, .movies, .series, .search]) { item in

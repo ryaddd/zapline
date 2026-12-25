@@ -242,7 +242,11 @@ private final class VLCRelay: NSObject, VLCMediaPlayerDelegate {
 
 @MainActor
 final class VLCEngine: PlaybackEngine {
-    private let surface = PlatformView()
+    #if os(macOS)
+    private let surface = VLCVideoView()
+    #else
+    private let surface = UIView()
+    #endif
     private let player = VLCMediaPlayer()
     private let relay = VLCRelay()
     private var loaded = false
@@ -253,9 +257,6 @@ final class VLCEngine: PlaybackEngine {
     let canRecord = true
 
     init() {
-        #if os(macOS)
-        surface.wantsLayer = true
-        #endif
         player.drawable = surface
         player.delegate = relay
         relay.onStateChange = { [weak self] in self?.stateChanged() }
@@ -263,6 +264,9 @@ final class VLCEngine: PlaybackEngine {
 
     private func stateChanged() {
         guard loaded else { return }
+        #if DEBUG
+        print("VLC état \(player.state.rawValue) lecture \(player.isPlaying) image \(player.hasVideoOut) position \(position)")
+        #endif
         switch player.state {
         case .playing:
             if let start = pendingStart {

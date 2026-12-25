@@ -40,15 +40,15 @@ jobs:
           mkdir captures
           photo() {
             nom=$1; shift
-            xcrun simctl launch --terminate-running-process "$ID" fr.zapline.app "$@"
+            xcrun simctl launch --terminate-running-process "$ID" fr.zapline.app "$@" -AppleLanguages "(fr)" -AppleLocale fr_FR
             sleep 9
             xcrun simctl io "$ID" screenshot "captures/$nom.png"
             xcrun simctl spawn "$ID" launchctl list | grep -q fr.zapline.app
           }
           photo accueil
           photo direct -demo
-          photo guide -demo -ecran "Guide TV"
-          photo films -demo -ecran Films
+          photo guide -demo "-ecran=Guide TV"
+          photo films -demo -ecran=Films
           photo lecteur -demo -demoPlayer
           photo lecteur-vlc -demo -demoPlayer -demoVLC
       - name: Petites captures dans le journal
@@ -100,16 +100,18 @@ jobs:
           mkdir captures
           photo() {
             nom=$1; shift
-            build/Build/Products/Debug/Zapline.app/Contents/MacOS/Zapline "$@" > "$nom.log" 2>&1 &
+            build/Build/Products/Debug/Zapline.app/Contents/MacOS/Zapline "$@" -AppleLanguages "(fr)" -AppleLocale fr_FR > "$nom.log" 2>&1 &
             pid=$!
             sleep 10
             screencapture -x "captures/$nom.png" || true
-            kill -0 $pid || { cat "$nom.log"; exit 1; }
+            tail -30 "$nom.log"
+            kill -0 $pid
             kill $pid; wait $pid || true
           }
           photo mac-accueil
           photo mac-direct -demo
-          photo mac-guide -demo -ecran "Guide TV"
+          photo mac-guide -demo "-ecran=Guide TV"
+          photo mac-lecteur -demo -demoPlayer
           photo mac-lecteur-vlc -demo -demoPlayer -demoVLC
       - name: Petites captures dans le journal
         if: always()
