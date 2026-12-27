@@ -268,7 +268,6 @@ private final class VLCRelay: NSObject, VLCMediaPlayerDelegate {
     }
 }
 
-@MainActor
 #if os(macOS)
 /// Pendant la lecture, VLCKit signale sans cesse à macOS que quelqu'un utilise le Mac, ce qui rallume le clavier.
 /// L'écran reste allumé grâce à `SleepGuard` : on remplace ce signal par rien.
@@ -277,6 +276,7 @@ private final class QuietPlayer: VLCMediaPlayer {
 }
 #endif
 
+@MainActor
 final class VLCEngine: PlaybackEngine {
     #if os(macOS)
     private let surface = VLCVideoView()
