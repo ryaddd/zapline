@@ -56,6 +56,16 @@ struct PlayerView: View {
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-demoListe") { toggle(.channels) }
             if ProcessInfo.processInfo.arguments.contains("-demoReglages") { toggle(.options) }
+            // Change la taille des sous-titres en pleine lecture et note la position avant et après.
+            if ProcessInfo.processInfo.arguments.contains("-essaiTaille") {
+                Task {
+                    try? await Task.sleep(nanoseconds: 9_000_000_000)
+                    let before = controller.clock.position
+                    controller.subtitleSize = controller.subtitleSize == .huge ? .medium : .huge
+                    try? await Task.sleep(nanoseconds: 5_000_000_000)
+                    NSLog("%@", "ESSAI TAILLE \(Int(before)) \(Int(controller.clock.position)) \(controller.phase)")
+                }
+            }
             if ProcessInfo.processInfo.arguments.contains("-demoCommandes") { keepsControls = true }
             if ProcessInfo.processInfo.arguments.contains("-demoPleinEcran") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { fullScreen.toggle() }
