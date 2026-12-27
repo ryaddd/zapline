@@ -30,8 +30,8 @@ jobs:
           key: vlc-${{ hashFiles('Package.swift') }}
       - name: Compiler pour le simulateur
         run: xcodebuild build-for-testing -project Zapline.xcodeproj -scheme Zapline -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build -clonedSourcePackagesDirPath paquets ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -quiet
-      - name: Lancer et photographier
-        timeout-minutes: 28
+      - name: Démarrer l'iPhone simulé
+        timeout-minutes: 20
         run: |
           # Le simulateur peut rester figé : chaque commande a une durée limite.
           sim() { d=$1; shift; perl -e 'alarm shift; exec @ARGV' "$d" xcrun simctl "$@"; }
@@ -40,16 +40,29 @@ jobs:
           ID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
           sim 60 boot "$ID"
           sim 840 bootstatus "$ID" | tail -3
+          echo "ID=$ID" >> "$GITHUB_ENV"
           sim 300 install "$ID" "$APP"
+      - name: Essayer les gestes
+        timeout-minutes: 12
+        shell: bash
+        run: |
+          xcodebuild test-without-building -project Zapline.xcodeproj -scheme Zapline -destination "id=$ID" -derivedDataPath build -clonedSourcePackagesDirPath paquets 2>&1 | grep -E "CAPTURE:|Test Case|error:|\\*\\* TEST"
+      - name: Lancer et photographier
+        if: always()
+        timeout-minutes: 20
+        run: |
+          sim() { d=$1; shift; perl -e 'alarm shift; exec @ARGV' "$d" xcrun simctl "$@"; }
           mkdir captures
           photo() {
             nom=$1; shift
             echo "== $nom"
             sim 240 launch --terminate-running-process "$ID" fr.zapline.app -AppleLanguages "(fr)" -AppleLocale fr_FR "$@"
             sleep 9
-            sim 60 io "$ID" screenshot "captures/$nom.png"
+            sim 60 io "$ID" screenshot "captures/$nom.png" || sim 60 io "$ID" screenshot "captures/$nom.png"
             sim 60 spawn "$ID" launchctl list | grep -q fr.zapline.app
           }
+          photo sous-titres -demo -demoEpisode -demoSousTitres -demoPleinEcran
+          photo sous-titres-avant -demo -demoEpisode -demoSousTitres -demoPleinEcran -tailleSousTitres 100
           photo accueil
           photo maison -demo
           photo direct -demo -ecran=Direct
@@ -71,15 +84,6 @@ jobs:
           DONNEES=$(sim 60 get_app_container "$ID" fr.zapline.app data)
           cmp Tests/Media/demo.mp4 "$DONNEES/Library/Application Support/Zapline/Downloads/"*.mp4 && echo "ESSAI iPhone : fichier identique"
           photo lecteur-vlc -demo -demoPlayer -demoVLC
-          photo sous-titres -demo -demoEpisode -demoSousTitres -demoPleinEcran
-          photo sous-titres-avant -demo -demoEpisode -demoSousTitres -demoPleinEcran -tailleSousTitres 100
-          echo "ID=$ID" >> "$GITHUB_ENV"
-      - name: Essayer les gestes
-        timeout-minutes: 12
-        shell: bash
-        run: |
-          xcrun simctl uninstall "$ID" fr.zapline.app
-          xcodebuild test-without-building -project Zapline.xcodeproj -scheme Zapline -destination "id=$ID" -derivedDataPath build -clonedSourcePackagesDirPath paquets 2>&1 | grep -E "CAPTURE:|Test Case|error:|\\*\\* TEST"
       - name: Petites captures dans le journal
         if: always()
         run: |
