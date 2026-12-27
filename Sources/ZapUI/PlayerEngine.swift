@@ -278,7 +278,6 @@ final class VLCEngine: PlaybackEngine {
     private let player: VLCMediaPlayer
     private let relay = VLCRelay()
     private var loaded = false
-    private var pendingStart: Double?
 
     var onEvent: ((EngineEvent) -> Void)?
     var view: PlatformView { surface }
@@ -303,10 +302,6 @@ final class VLCEngine: PlaybackEngine {
         guard loaded else { return }
         switch player.state {
         case .playing:
-            if let start = pendingStart {
-                pendingStart = nil
-                seek(to: start)
-            }
             onEvent?(.playing)
         case .paused: onEvent?(.paused)
         // VLC annonce aussi « buffering » pendant une lecture normale.
@@ -323,7 +318,8 @@ final class VLCEngine: PlaybackEngine {
         media.addOption(":http-reconnect")
         media.addOption(":http-user-agent=\(userAgent)")
         if let referrer { media.addOption(":http-referrer=\(referrer)") }
-        pendingStart = startAt
+        // Se déplacer une fois la lecture lancée ne marchait pas toujours : VLC part directement du bon endroit.
+        if let startAt, startAt > 0 { media.addOption(":start-time=\(Int(startAt))") }
         player.media = media
         loaded = true
         player.play()

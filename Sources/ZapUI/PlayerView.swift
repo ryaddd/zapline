@@ -3,6 +3,9 @@ import SwiftUI
 import ZapCore
 
 struct PlayerView: View {
+    /// Panneaux posés sur la vidéo ; les commandes sont masquées pendant qu'ils sont ouverts.
+    private enum Panel { case channels, options }
+
     @EnvironmentObject private var model: AppModel
     @StateObject private var controller = PlayerController()
     @StateObject private var fullScreen = FullScreen()
@@ -12,7 +15,7 @@ struct PlayerView: View {
     #else
     @State private var showVolume = false
     #endif
-    @State private var showChannels = false
+    @State private var panel: Panel?
     @State private var hideTask: Task<Void, Never>?
     /// Pour les captures automatiques.
     @State private var keepsControls = false
@@ -27,7 +30,7 @@ struct PlayerView: View {
                     guard case .active(let point) = phase else { return }
                     // Un simple changement d'affichage déclenche aussi cet appel, sans que la souris ait bougé.
                     defer { lastPointer = point }
-                    guard let last = lastPointer, hypot(point.x - last.x, point.y - last.y) > 1, !showChannels else { return }
+                    guard let last = lastPointer, hypot(point.x - last.x, point.y - last.y) > 1, panel == nil else { return }
                     reveal()
                 }
                 #endif
@@ -38,7 +41,7 @@ struct PlayerView: View {
                     zap(drag.translation.height < 0 ? 1 : -1)
                 })
             if showControls { controls.transition(.opacity) }
-            if showChannels { channelPanel.transition(.opacity) }
+            if let panel { overlay(panel).transition(.opacity) }
             shortcuts
         }
         .background(Color.black.ignoresSafeArea())
@@ -51,7 +54,8 @@ struct PlayerView: View {
             keepAwake(true)
             reveal()
             #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-demoListe") { togglePanel() }
+            if ProcessInfo.processInfo.arguments.contains("-demoListe") { toggle(.channels) }
+            if ProcessInfo.processInfo.arguments.contains("-demoReglages") { toggle(.options) }
             if ProcessInfo.processInfo.arguments.contains("-demoCommandes") { keepsControls = true }
             if ProcessInfo.processInfo.arguments.contains("-demoPleinEcran") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { fullScreen.toggle() }
@@ -60,11 +64,11 @@ struct PlayerView: View {
         }
         .onChange(of: item) { new in
             controller.open(new)
-            if !showChannels { reveal() }
+            if panel == nil { reveal() }
         }
         .onChange(of: controller.phase) { phase in
             // Fin d'un film ou d'un épisode : on montre de quoi continuer.
-            if phase == .ended { reveal() }
+            if phase == .ended, panel == nil { reveal() }
         }
         .onChange(of: controller.notice) { notice in
             guard notice != nil else { return }
@@ -152,7 +156,7 @@ struct PlayerView: View {
                     }
                     if item.channel != nil { channelsButton }
                     volumeControl
-                    tracksMenu
+                    button("ellipsis.circle", "Audio, sous-titres et image", keepsVisible: false) { toggle(.options) }
                     #if os(macOS)
                     fullScreenButton
                     #endif
@@ -237,58 +241,10 @@ struct PlayerView: View {
             .opacity(open == nil ? 0.35 : 1)
     }
 
-    private var tracksMenu: some View {
-        Menu {
-            let tracks = controller.tracks
-            if tracks.audio.count > 1 {
-                Menu("Audio") {
-                    ForEach(tracks.audio) { track in
-                        Button { controller.select(audio: track.id) } label: { trackLabel(track.name, tracks.selectedAudio == track.id) }
-                    }
-                }
-            }
-            if !tracks.subtitles.isEmpty {
-                Menu("Sous-titres") {
-                    Button { controller.select(subtitle: nil) } label: { trackLabel("Désactivés", tracks.selectedSubtitle == nil) }
-                    ForEach(tracks.subtitles) { track in
-                        Button { controller.select(subtitle: track.id) } label: { trackLabel(track.name, tracks.selectedSubtitle == track.id) }
-                    }
-                }
-                Menu("Taille des sous-titres") {
-                    ForEach(SubtitleSize.allCases, id: \.self) { size in
-                        Button { controller.subtitleSize = size } label: { trackLabel(size.label, controller.subtitleSize == size) }
-                    }
-                }
-            }
-            #if os(iOS)
-            // Pas la place pour ces boutons dans la barre de l'iPhone.
-            if item.isLive {
-                Button("Dernière chaîne regardée") { previousChannel() }
-                if !controller.isRecording { Button("Enregistrer") { controller.toggleRecording() } }
-            }
-            #endif
-            Picker("Image", selection: $controller.fit) {
-                ForEach(VideoFit.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }
-        } label: {
-            Image(systemName: "ellipsis.circle").font(.title3).frame(width: 44, height: 44)
-        }
-        .menuIndicator(.hidden)
-        #if os(macOS)
-        .menuStyle(.borderlessButton)
-        .frame(width: 44)
-        #endif
-        .accessibilityLabel("Audio, sous-titres et image")
-    }
-
-    @ViewBuilder private func trackLabel(_ name: String, _ selected: Bool) -> some View {
-        if selected { Label(name, systemImage: "checkmark") } else { Text(name) }
-    }
-
-    private func button(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+    private func button(_ icon: String, _ label: String, keepsVisible: Bool = true, _ action: @escaping () -> Void) -> some View {
         Button {
             action()
-            reveal()
+            if keepsVisible { reveal() }
         } label: {
             Image(systemName: icon).font(.title3).frame(width: 44, height: 44).contentShape(Rectangle())
         }
@@ -297,28 +253,33 @@ struct PlayerView: View {
         .help(label)
     }
 
-    // MARK: - Liste des chaînes par-dessus la vidéo
+    // MARK: - Panneaux par-dessus la vidéo
 
     /// À droite en paysage, en bas en portrait : la vidéo reste visible pendant qu'on choisit.
-    private var channelPanel: some View {
+    private func overlay(_ panel: Panel) -> some View {
         GeometryReader { proxy in
             let isTall = proxy.size.height > proxy.size.width
-            Color.black.opacity(0.001).onTapGesture { togglePanel() }
-            ChannelPanel(current: item.channel, close: togglePanel)
-                .frame(width: isTall ? proxy.size.width : min(380, proxy.size.width * 0.5),
-                       height: isTall ? proxy.size.height * 0.36 : proxy.size.height)
-                .background(Theme.background.opacity(0.94).ignoresSafeArea())
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isTall ? .bottom : .trailing)
+            Color.black.opacity(0.001).onTapGesture { toggle(panel) }
+            Group {
+                switch panel {
+                case .channels: ChannelPanel(current: item.channel) { toggle(.channels) }
+                case .options: OptionsPanel(controller: controller, isLive: item.isLive, previousChannel: previousChannel) { toggle(.options) }
+                }
+            }
+            .frame(width: isTall ? proxy.size.width : min(380, proxy.size.width * 0.5),
+                   height: isTall ? proxy.size.height * 0.36 : proxy.size.height)
+            .background(Theme.background.opacity(0.94).ignoresSafeArea())
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isTall ? .bottom : .trailing)
         }
     }
 
-    private func togglePanel() {
-        withAnimation(.easeOut(duration: 0.2)) { showChannels.toggle() }
-        if showChannels { hide() } else { reveal() }
+    private func toggle(_ wanted: Panel) {
+        withAnimation(.easeOut(duration: 0.2)) { panel = panel == wanted ? nil : wanted }
+        if panel == nil { reveal() } else { hide() }
     }
 
     private var channelsButton: some View {
-        Button { togglePanel() } label: {
+        Button { toggle(.channels) } label: {
             ViewThatFits(in: .horizontal) {
                 Label("Chaînes", systemImage: "list.bullet").fixedSize().padding(.horizontal, 14)
                 Image(systemName: "list.bullet").frame(width: 44)
@@ -354,7 +315,7 @@ struct PlayerView: View {
         Group {
             Button("") { escape() }.keyboardShortcut(.escape, modifiers: [])
             // La liste a un champ de texte : les touches y servent à écrire.
-            if !showChannels { playbackShortcuts }
+            if panel == nil { playbackShortcuts }
         }
         .buttonStyle(.plain)
         .frame(width: 0, height: 0)
@@ -367,7 +328,7 @@ struct PlayerView: View {
             Button("") { controller.togglePlay(); reveal() }.keyboardShortcut(.space, modifiers: [])
             Button("") { zap(1) }.keyboardShortcut(.upArrow, modifiers: [])
             Button("") { zap(-1) }.keyboardShortcut(.downArrow, modifiers: [])
-            Button("") { item.channel != nil ? togglePanel() : controller.skip(-10) }.keyboardShortcut(.leftArrow, modifiers: [])
+            Button("") { item.channel != nil ? toggle(.channels) : controller.skip(-10) }.keyboardShortcut(.leftArrow, modifiers: [])
             Button("") { item.isLive ? previousChannel() : controller.skip(30) }.keyboardShortcut(.rightArrow, modifiers: [])
             Button("") { controller.isMuted.toggle() }.keyboardShortcut("m", modifiers: [])
             Button("") { fullScreen.toggle() }.keyboardShortcut("f", modifiers: [])
@@ -390,7 +351,7 @@ struct PlayerView: View {
 
     /// Échap ferme d'abord la liste, puis le plein écran, puis la vidéo.
     private func escape() {
-        if showChannels { return togglePanel() }
+        if let panel { return toggle(panel) }
         #if os(macOS)
         if fullScreen.isActive { return fullScreen.toggle() }
         #endif
@@ -412,7 +373,7 @@ struct PlayerView: View {
         withAnimation(.easeIn(duration: 0.2)) { showControls = false }
         #if os(macOS)
         // La souris revient toute seule dès qu'on la bouge. Dans la liste des chaînes, on en a besoin.
-        if !showChannels { NSCursor.setHiddenUntilMouseMoves(true) }
+        if panel == nil { NSCursor.setHiddenUntilMouseMoves(true) }
         #endif
     }
 
@@ -435,7 +396,7 @@ private struct Scrubber: View {
     var body: some View {
         let end = max(1, clock.duration)
         HStack(spacing: 10) {
-            Text((scrubbing ?? clock.position).timecode)
+            Text((scrubbing ?? clock.position).timecode).accessibilityIdentifier("position")
             Slider(value: Binding(get: { min(scrubbing ?? clock.position, end) }, set: { scrubbing = $0 }), in: 0...end) { editing in
                 if !editing {
                     if let target = scrubbing { seek(target) }

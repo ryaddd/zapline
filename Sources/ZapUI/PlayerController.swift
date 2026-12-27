@@ -58,6 +58,7 @@ final class PlayerController: ObservableObject {
     private var current: Attempt?
     /// Pistes à remettre après un redémarrage du moteur.
     private var wantedTracks: TrackState?
+    private var restartedAt = Date()
     private var ticker: Task<Void, Never>?
     private var loadingSince = Date()
     private var retries = 0
@@ -109,13 +110,14 @@ final class PlayerController: ObservableObject {
         stopRecording()
         let place = item.isLive ? nil : clock.position
         wantedTracks = tracks
+        restartedAt = Date()
         shutEngine()
         start(current, of: item, at: place)
     }
 
     private func start(_ attempt: Attempt, of item: PlayItem, at place: Double?) {
         current = attempt
-        clock.position = 0
+        clock.position = place ?? 0
         phase = .loading
         loadingSince = Date()
         if (engine is VLCEngine) != attempt.useVLC || engine == nil {
@@ -183,7 +185,8 @@ final class PlayerController: ObservableObject {
                 // VLC ne signale pas toujours la fin du chargement : si la position avance, c'est que ça joue.
                 let advance = engine.position - self.clock.position
                 if self.phase == .loading, advance > 0.2, advance < 3 { self.handle(.playing) }
-                self.clock.position = engine.position
+                // Avant de jouer, un moteur neuf annonce zéro : on garde la position de départ.
+                if engine.position > 0 || self.clock.position < 1 { self.clock.position = engine.position }
                 self.refreshTracks(of: engine)
                 // VLC ignore le volume tant que le son n'a pas démarré : on le lui redonne.
                 if abs(engine.volume - self.volume) > 0.02 { engine.volume = self.volume }
@@ -203,7 +206,10 @@ final class PlayerController: ObservableObject {
     private func refreshTracks(of engine: PlaybackEngine) {
         let found = TrackState(audio: engine.audioTracks, subtitles: engine.subtitleTracks,
                                selectedAudio: engine.selectedAudio, selectedSubtitle: engine.selectedSubtitle)
-        if let wanted = wantedTracks, phase == .playing, !found.audio.isEmpty, found.subtitles.count >= wanted.subtitles.count {
+        if let wanted = wantedTracks {
+            // Les pistes reviennent peu après le redémarrage ; passé dix secondes, on prend ce que le flux propose.
+            let isReady = phase == .playing && !found.audio.isEmpty && found.subtitles.count >= wanted.subtitles.count
+            guard isReady || restartedAt.timeIntervalSinceNow < -10 else { return }
             wantedTracks = nil
             if wanted.selectedAudio != found.selectedAudio, let audio = wanted.selectedAudio { engine.selectedAudio = audio }
             if wanted.selectedSubtitle != found.selectedSubtitle { engine.selectedSubtitle = wanted.selectedSubtitle }

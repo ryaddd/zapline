@@ -66,6 +66,29 @@ final class GestesTests: XCTestCase {
         }
     }
 
+    func testTailleDesSousTitresGardeLaPosition() {
+        let app = launch("-demoEpisode", "-demoSousTitres", "-demoCommandes")
+        let open = button("Audio, sous-titres et image", in: app)
+        XCTAssertTrue(open.waitForExistence(timeout: 20))
+        sleep(8)
+        open.tap()
+        let large = button("Très grande", in: app)
+        XCTAssertTrue(large.waitForExistence(timeout: 5))
+        // Les commandes se masquent après 3,5 secondes ; les réglages doivent rester.
+        sleep(5)
+        XCTAssertTrue(large.isHittable, "Les réglages ont disparu")
+        large.tap()
+        button("Fermer les réglages", in: app).tap()
+        let position = app.staticTexts["position"]
+        XCTAssertTrue(position.waitForExistence(timeout: 5))
+        let seconds = Int(position.label.split(separator: ":").last ?? "") ?? 0
+        photo("geste-sous-titres")
+        XCTAssertGreaterThanOrEqual(seconds, 8, "La lecture est repartie de zéro")
+        sleep(4)
+        let later = Int(position.label.split(separator: ":").last ?? "") ?? 0
+        XCTAssertGreaterThanOrEqual(later, 8, "La lecture est repartie de zéro")
+    }
+
     func testEpisodesVoisins() {
         let app = launch("-demoEpisode", "-demoCommandes")
         XCTAssertTrue(app.staticTexts["La traversée"].waitForExistence(timeout: 20))
