@@ -269,6 +269,14 @@ private final class VLCRelay: NSObject, VLCMediaPlayerDelegate {
 }
 
 @MainActor
+#if os(macOS)
+/// Pendant la lecture, VLCKit signale sans cesse à macOS que quelqu'un utilise le Mac, ce qui rallume le clavier.
+/// L'écran reste allumé grâce à `SleepGuard` : on remplace ce signal par rien.
+private final class QuietPlayer: VLCMediaPlayer {
+    @objc(delaySleep) func delaySleep() {}
+}
+#endif
+
 final class VLCEngine: PlaybackEngine {
     #if os(macOS)
     private let surface = VLCVideoView()
@@ -285,7 +293,17 @@ final class VLCEngine: PlaybackEngine {
 
     /// VLC lit la taille des sous-titres à son démarrage : en changer demande un nouveau moteur.
     init(subtitleSize: SubtitleSize) {
-        player = VLCMediaPlayer(options: ["--sub-text-scale=\(subtitleSize.rawValue)"])
+        let options = ["--sub-text-scale=\(subtitleSize.rawValue)"]
+        #if os(macOS)
+        #if DEBUG
+        // Témoin de l'essai automatique : le lecteur d'origine, qui réveille le clavier.
+        player = ProcessInfo.processInfo.arguments.contains("-essaiClavierTemoin") ? VLCMediaPlayer(options: options) : QuietPlayer(options: options)
+        #else
+        player = QuietPlayer(options: options)
+        #endif
+        #else
+        player = VLCMediaPlayer(options: options)
+        #endif
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-journalVLC") {
             let logger = VLCConsoleLogger()
