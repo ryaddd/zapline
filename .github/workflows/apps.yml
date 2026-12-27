@@ -21,7 +21,7 @@ jobs:
   iphone:
     needs: moteur
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -31,7 +31,7 @@ jobs:
       - name: Compiler pour le simulateur
         run: xcodebuild build-for-testing -project Zapline.xcodeproj -scheme Zapline -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build -clonedSourcePackagesDirPath paquets ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -quiet
       - name: Lancer et photographier
-        timeout-minutes: 18
+        timeout-minutes: 28
         run: |
           # Le simulateur peut rester figé : chaque commande a une durée limite.
           sim() { d=$1; shift; perl -e 'alarm shift; exec @ARGV' "$d" xcrun simctl "$@"; }
@@ -39,7 +39,7 @@ jobs:
           cp Tests/Media/demo.* "$APP/"
           ID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
           sim 60 boot "$ID"
-          sim 300 bootstatus "$ID"
+          sim 840 bootstatus "$ID" | tail -3
           sim 120 install "$ID" "$APP"
           mkdir captures
           photo() {
@@ -98,7 +98,7 @@ jobs:
     permissions:
       contents: write
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
