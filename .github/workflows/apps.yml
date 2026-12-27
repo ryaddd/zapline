@@ -171,17 +171,17 @@ jobs:
           awk '/ESSAI TAILLE/ { for (i = 1; i <= NF; i++) if ($i == "TAILLE" && $(i+1) >= 3 && $(i+2) >= $(i+1)) ok = 1 } END { exit !ok }' taille.log
           # Lire une vidéo ne doit pas passer pour une présence au clavier, mais doit garder l'écran allumé.
           veille() {
-            build/Build/Products/Debug/Zapelio.app/Contents/MacOS/Zapelio -demo -demoPlayer -demoVLC "$@" > /dev/null 2>&1 &
-            pid=$!; sleep 6
-            for i in 1 2 3 4 5 6; do pmset -g assertions | grep "pid $pid(" || true; sleep 1; done > veille.log
+            build/Build/Products/Debug/Zapelio.app/Contents/MacOS/Zapelio -demo -demoPlayer -demoVLC "$@" > clavier.log 2>&1 &
+            pid=$!; sleep 8
+            for i in 1 2 3 4 5; do pmset -g assertions; sleep 1; done > veille.log
             kill -0 $pid; kill $pid; wait $pid || true
-            sort veille.log | sed 's/0x[0-9a-f]*//; s/[0-9][0-9]:[0-9][0-9]:[0-9][0-9]//' | sort | uniq -c
+            grep -E "UserIsActive|pid $pid\(" veille.log | head -20 || true
           }
           echo "VEILLE témoin"; veille -essaiClavierTemoin
-          grep -q UserIsActive veille.log
           echo "VEILLE corrigée"; veille
-          if grep -q UserIsActive veille.log; then echo "::error::La lecture réveille le clavier"; exit 1; fi
-          grep -qE "PreventUserIdleDisplaySleep|NoDisplaySleep" veille.log
+          grep "ESSAI CLAVIER" clavier.log
+          grep "pid $pid(" veille.log | grep -q PreventUserIdleDisplaySleep
+          if grep "pid $pid(" veille.log | grep -q UserIsActive; then echo "::error::La lecture réveille le clavier"; exit 1; fi
           photo mac-lecteur-vlc -demo -demoPlayer -demoVLC -journalVLC
       - name: Petites captures dans le journal
         if: always()

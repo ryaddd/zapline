@@ -272,7 +272,16 @@ private final class VLCRelay: NSObject, VLCMediaPlayerDelegate {
 /// Pendant la lecture, VLCKit signale sans cesse à macOS que quelqu'un utilise le Mac, ce qui rallume le clavier.
 /// L'écran reste allumé grâce à `SleepGuard` : on remplace ce signal par rien.
 private final class QuietPlayer: VLCMediaPlayer {
-    @objc(delaySleep) func delaySleep() {}
+    #if DEBUG
+    private var blocked = 0
+    #endif
+
+    @objc(delaySleep) func delaySleep() {
+        #if DEBUG
+        blocked += 1
+        if blocked == 5 { NSLog("%@", "ESSAI CLAVIER signal de VLC retenu") }
+        #endif
+    }
 }
 #endif
 
