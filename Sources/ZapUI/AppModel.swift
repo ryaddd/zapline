@@ -400,13 +400,13 @@ public final class AppModel: ObservableObject {
         if episodesBySeries[series.id] == nil { Task { _ = try? await episodes(of: series) } }
     }
 
-    /// De quoi lancer l'épisode d'avant (`-1`) ou d'après (`1`), ou rien au bout de la série.
-    func neighbour(_ step: Int, of item: PlayItem) -> (() -> Void)? {
+    /// L'épisode d'avant (`-1`) ou d'après (`1`) et de quoi le lancer, ou rien au bout de la série.
+    func neighbour(_ step: Int, of item: PlayItem) -> (title: String, open: () -> Void)? {
         if let id = item.seriesID, let show = seriesByID[id], let episode = episodesBySeries[id]?.neighbour(step, of: item.id) {
-            return { [weak self] in self?.play(episode, of: show) }
+            return (episode.title, { [weak self] in self?.play(episode, of: show) })
         }
         if item.seriesID == nil, let download = downloads.queue.episode(step, from: item.id) {
-            return { [weak self] in self?.playDownload(download) }
+            return (download.title, { [weak self] in self?.playDownload(download) })
         }
         return nil
     }

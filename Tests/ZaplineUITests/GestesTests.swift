@@ -89,6 +89,28 @@ final class GestesTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(later, 8, "La lecture est repartie de zéro")
     }
 
+    /// L'épisode de démonstration dure 30 secondes.
+    func testEpisodeSuivantToutSeul() {
+        let app = launch("-demoEpisode", "-demoCommandes")
+        let title = app.staticTexts["La traversée"]
+        XCTAssertTrue(title.waitForExistence(timeout: 20))
+        XCTAssertTrue(button("Lire maintenant", in: app).waitForExistence(timeout: 60), "Rien n'est proposé à la fin")
+        photo("geste-suite")
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: title)
+        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 15), .completed, "L'épisode suivant n'est pas parti")
+        XCTAssertTrue(app.staticTexts["Retour"].waitForExistence(timeout: 5))
+        XCTAssertFalse(button("Épisode suivant", in: app).isEnabled)
+    }
+
+    func testAnnulerEpisodeSuivant() {
+        let app = launch("-demoEpisode", "-demoCommandes")
+        let cancel = button("Annuler", in: app)
+        XCTAssertTrue(cancel.waitForExistence(timeout: 80))
+        cancel.tap()
+        sleep(7)
+        XCTAssertTrue(app.staticTexts["La traversée"].exists, "L'épisode suivant est parti quand même")
+    }
+
     func testEpisodesVoisins() {
         let app = launch("-demoEpisode", "-demoCommandes")
         XCTAssertTrue(app.staticTexts["La traversée"].waitForExistence(timeout: 20))

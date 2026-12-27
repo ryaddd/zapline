@@ -17,6 +17,9 @@ struct PlayerView: View {
     #endif
     @State private var panel: Panel?
     @State private var hideTask: Task<Void, Never>?
+    /// Secondes avant de passer à l'épisode suivant, quand un épisode vient de se terminer.
+    @State private var countdown: Int?
+    @State private var countdownTask: Task<Void, Never>?
     /// Pour les captures automatiques.
     @State private var keepsControls = false
     let item: PlayItem
@@ -42,6 +45,7 @@ struct PlayerView: View {
                 })
             if showControls { controls.transition(.opacity) }
             if let panel { overlay(panel).transition(.opacity) }
+            if let countdown, let next = model.neighbour(1, of: item) { nextCard(next.title, in: countdown, open: next.open).transition(.opacity) }
             shortcuts
         }
         .background(Color.black.ignoresSafeArea())
@@ -73,12 +77,23 @@ struct PlayerView: View {
             #endif
         }
         .onChange(of: item) { new in
+            cancelCountdown()
             controller.open(new)
+            #if DEBUG
+            // Note l'épisode lancé tout seul et sa position un peu plus tard.
+            if ProcessInfo.processInfo.arguments.contains("-essaiSuite") {
+                Task {
+                    try? await Task.sleep(nanoseconds: 5_000_000_000)
+                    NSLog("%@", "ESSAI SUITE \(Int(controller.clock.position)) \(new.title) \(controller.phase)")
+                }
+            }
+            #endif
             if panel == nil { reveal() }
         }
         .onChange(of: controller.phase) { phase in
             // Fin d'un film ou d'un épisode : on montre de quoi continuer.
             if phase == .ended, panel == nil { reveal() }
+            if phase == .ended, controller.reachedEnd { startCountdown() } else { cancelCountdown() }
         }
         .onChange(of: controller.notice) { notice in
             guard notice != nil else { return }
@@ -89,6 +104,7 @@ struct PlayerView: View {
         }
         .onDisappear {
             hideTask?.cancel()
+            cancelCountdown()
             controller.close()
             keepAwake(false)
             #if os(iOS)
@@ -246,7 +262,7 @@ struct PlayerView: View {
 
     private func episodeButton(_ step: Int) -> some View {
         let open = model.neighbour(step, of: item)
-        return button(step > 0 ? "forward.end.fill" : "backward.end.fill", step > 0 ? "Épisode suivant" : "Épisode précédent") { open?() }
+        return button(step > 0 ? "forward.end.fill" : "backward.end.fill", step > 0 ? "Épisode suivant" : "Épisode précédent") { open?.open() }
             .disabled(open == nil)
             .opacity(open == nil ? 0.35 : 1)
     }
@@ -261,6 +277,45 @@ struct PlayerView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(label)
         .help(label)
+    }
+
+    // MARK: - Épisode suivant
+
+    private func startCountdown() {
+        cancelCountdown()
+        guard item.isEpisode, model.neighbour(1, of: item) != nil else { return }
+        let finished = item
+        withAnimation { countdown = 5 }
+        countdownTask = Task {
+            for left in (0..<5).reversed() {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard !Task.isCancelled else { return }
+                if left > 0 { countdown = left }
+            }
+            model.neighbour(1, of: finished)?.open()
+        }
+    }
+
+    private func cancelCountdown() {
+        countdownTask?.cancel()
+        countdownTask = nil
+        if countdown != nil { withAnimation { countdown = nil } }
+    }
+
+    private func nextCard(_ title: String, in seconds: Int, open: @escaping () -> Void) -> some View {
+        VStack(spacing: 12) {
+            VStack(spacing: 4) {
+                Text("Épisode suivant dans \(seconds) s").font(.subheadline).foregroundStyle(.white.opacity(0.75)).monospacedDigit()
+                Text(title).font(.headline).lineLimit(2).multilineTextAlignment(.center)
+            }
+            HStack(spacing: 10) {
+                Button { cancelCountdown() } label: { Text("Annuler").frame(minWidth: 90, minHeight: 32) }.buttonStyle(.bordered)
+                Button { open() } label: { Text("Lire maintenant").frame(minWidth: 120, minHeight: 32).foregroundStyle(.black) }.buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(18)
+        .background(Theme.background.opacity(0.94), in: RoundedRectangle(cornerRadius: 16))
+        .padding(20)
     }
 
     // MARK: - Panneaux par-dessus la vidéo
@@ -346,8 +401,8 @@ struct PlayerView: View {
             Button("") { changeVolume(-0.1) }.keyboardShortcut(.downArrow, modifiers: .command)
         }
         if item.isEpisode {
-            Button("") { model.neighbour(-1, of: item)?() }.keyboardShortcut(.leftArrow, modifiers: .command)
-            Button("") { model.neighbour(1, of: item)?() }.keyboardShortcut(.rightArrow, modifiers: .command)
+            Button("") { model.neighbour(-1, of: item)?.open() }.keyboardShortcut(.leftArrow, modifiers: .command)
+            Button("") { model.neighbour(1, of: item)?.open() }.keyboardShortcut(.rightArrow, modifiers: .command)
         }
     }
 

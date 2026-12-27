@@ -27,6 +27,8 @@ final class PlayerController: ObservableObject {
     @Published private(set) var item: PlayItem?
     @Published private(set) var phase: Phase = .loading
     @Published private(set) var engine: PlaybackEngine?
+    /// Vrai si la dernière lecture est allée jusqu'au bout : un flux coupé en route s'annonce aussi comme « terminé ».
+    private(set) var reachedEnd = false
     let clock = PlaybackClock()
     @Published private(set) var tracks = TrackState()
     @Published private(set) var isRecording = false
@@ -142,11 +144,16 @@ final class PlayerController: ObservableObject {
         case .paused:
             if phase == .playing { phase = .paused }
         case .buffering:
-            if phase != .loading { loadingSince = Date() }
-            if phase != .loading { phase = .loading }
+            guard phase != .loading, phase != .ended else { return }
+            loadingSince = Date()
+            phase = .loading
         case .ended:
             // Un direct ne se termine pas : c'est une coupure, on se reconnecte.
-            if item?.isLive == true { reconnect("Le flux s'est interrompu") } else { phase = .ended; saveProgress() }
+            if item?.isLive == true { reconnect("Le flux s'est interrompu") } else {
+                reachedEnd = clock.duration > 0 ? clock.position >= clock.duration * 0.95 - 3 : clock.position > 60
+                phase = .ended
+                saveProgress()
+            }
         case .failed(let message):
             if attempts.isEmpty { reconnect(message) } else { next() }
         }
