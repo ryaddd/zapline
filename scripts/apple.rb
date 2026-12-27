@@ -22,7 +22,7 @@ def appel(methode, chemin, corps = nil)
   requete = Net::HTTP.const_get(methode).new(uri, 'Authorization' => "Bearer #{$jeton}", 'Content-Type' => 'application/json')
   requete.body = corps.to_json if corps
   reponse = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |h| h.request(requete) }
-  json = JSON.parse(reponse.body)
+  json = JSON.parse(reponse.body.to_s.empty? ? '{}' : reponse.body)
   return json['data'] if reponse.is_a?(Net::HTTPSuccess)
   abort "::error::Apple répond #{reponse.code} : #{json['errors']&.map { |e| e['detail'] }&.join(' / ')}"
 end

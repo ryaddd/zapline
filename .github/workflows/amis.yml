@@ -1,0 +1,29 @@
+name: Amis
+# Lancé à la main seulement : propose une version TestFlight déjà envoyée au groupe « amis ».
+on:
+  workflow_dispatch:
+    inputs:
+      numero:
+        description: Numéro de la version envoyée (le nombre entre parenthèses)
+        required: true
+      envoyer:
+        description: Ajouter au groupe et soumettre à Apple (sinon, seulement regarder)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency: testflight
+jobs:
+  amis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      ASC_KEY_ID: 4AA3MBK45F
+      ASC_ISSUER_ID: e9258436-0a4a-48f5-a83f-c3cd49580624
+      NUMERO: ${{ inputs.numero }}
+      ENVOYER: ${{ inputs.envoyer }}
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: ruby scripts/amis.rb
