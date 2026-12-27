@@ -21,6 +21,9 @@ public final class AppModel: ObservableObject {
     /// Lecture plein cadre en cours.
     @Published var playing: PlayItem? { didSet { holdDownloads() } }
 
+    /// Épisodes des séries déjà ouvertes, dans l'ordre de diffusion.
+    @Published private var episodesBySeries: [String: [Episode]] = [:]
+
     let downloads = DownloadManager.shared
     private(set) var channelGroups: [String] = []
     // Calculés une fois par mise à jour : un abonnement peut compter plus de cent mille titres.
@@ -392,14 +395,28 @@ public final class AppModel: ObservableObject {
         library.startedEpisodes[episode.id] = StartedEpisode(episode: episode, seriesID: series.id)
         saveLibrary()
         playFile(id: episode.id, title: episode.title, subtitle: "\(series.title) · S\(episode.season) É\(episode.number)",
-                 sourceID: series.sourceID, locator: episode.locator)
+                 sourceID: series.sourceID, locator: episode.locator, seriesID: series.id)
+        // Lancé depuis l'accueil, l'épisode arrive sans ses voisins.
+        if episodesBySeries[series.id] == nil { Task { _ = try? await episodes(of: series) } }
     }
 
-    private func playFile(id: String, title: String, subtitle: String?, sourceID: UUID, locator: StreamLocator) {
+    /// De quoi lancer l'épisode d'avant (`-1`) ou d'après (`1`), ou rien au bout de la série.
+    func neighbour(_ step: Int, of item: PlayItem) -> (() -> Void)? {
+        if let id = item.seriesID, let show = seriesByID[id], let episode = episodesBySeries[id]?.neighbour(step, of: item.id) {
+            return { [weak self] in self?.play(episode, of: show) }
+        }
+        if item.seriesID == nil, let download = downloads.queue.episode(step, from: item.id) {
+            return { [weak self] in self?.playDownload(download) }
+        }
+        return nil
+    }
+
+    private func playFile(id: String, title: String, subtitle: String?, sourceID: UUID, locator: StreamLocator, seriesID: String? = nil) {
         // Le fichier téléchargé passe avant la connexion.
         let local = downloads.file(for: id).map { [$0] }
         guard let urls = local ?? resolver(sourceID)?.urls(for: locator), !urls.isEmpty else { return missingSecret() }
-        playing = PlayItem(id: id, title: title, subtitle: subtitle, urls: urls, startAt: library.resumePosition(id))
+        playing = PlayItem(id: id, title: title, subtitle: subtitle, urls: urls, startAt: library.resumePosition(id),
+                           seriesID: seriesID, isEpisode: seriesID != nil)
     }
 
     func playDownload(_ item: DownloadItem) {
@@ -408,7 +425,8 @@ public final class AppModel: ObservableObject {
             return
         }
         let subtitle = item.seriesTitle.map { "\($0) · S\(item.season ?? 1) É\(item.number ?? 0)" }
-        playing = PlayItem(id: item.id, title: item.title, subtitle: subtitle, urls: [file], startAt: library.resumePosition(item.id))
+        playing = PlayItem(id: item.id, title: item.title, subtitle: subtitle, urls: [file], startAt: library.resumePosition(item.id),
+                           isEpisode: item.seriesTitle != nil)
     }
 
     /// Avec un abonnement à une seule connexion, un téléchargement en cours empêcherait la lecture.
@@ -424,9 +442,15 @@ public final class AppModel: ObservableObject {
     }
 
     func episodes(of series: Series) async throws -> [Episode] {
-        guard let id = series.xtreamID else { return series.episodes.sorted { ($0.season, $0.number) < ($1.season, $1.number) } }
-        guard let client = secrets[series.sourceID].flatMap({ XtreamClient(secret: $0) }) else { throw SourceError.badCredentials }
-        return try await client.episodes(seriesID: id, sourceID: series.sourceID)
+        let episodes: [Episode]
+        if let id = series.xtreamID {
+            guard let client = secrets[series.sourceID].flatMap({ XtreamClient(secret: $0) }) else { throw SourceError.badCredentials }
+            episodes = try await client.episodes(seriesID: id, sourceID: series.sourceID)
+        } else {
+            episodes = series.episodes.sorted { ($0.season, $0.number) < ($1.season, $1.number) }
+        }
+        episodesBySeries[series.id] = episodes
+        return episodes
     }
 
     func details(of movie: Movie) async -> MovieDetails? {
@@ -465,11 +489,20 @@ public final class AppModel: ObservableObject {
         let groups = ["Généralistes", "Généralistes", "Cinéma", "Sport", "Documentaires", "Enfants", "Musique", "Généralistes", "Info", "Cinéma", "Découverte", "Découverte"]
         let titles = ["Le journal", "Grand format", "Les routes du sud", "Match du soir", "Terres sauvages", "La grande soirée", "Enquête", "Dernière séance"]
         // `-demoVLC` lit un flux MPEG-TS, que seul le moteur VLC prend en charge.
-        let format = ProcessInfo.processInfo.arguments.contains("-demoVLC") ? "ts" : "mp4"
+        // `-demoSousTitres` lit un MKV sous-titré, avec VLC aussi.
+        let launch = ProcessInfo.processInfo.arguments
+        let format = launch.contains("-demoSousTitres") ? "mkv" : launch.contains("-demoVLC") ? "ts" : "mp4"
         let sample = Bundle.main.url(forResource: "demo", withExtension: format) ?? URL(string: "https://example.com/demo.m3u8")!
-        let list = names.enumerated().map { index, name in
+        var list = names.enumerated().map { index, name in
             Channel(id: "\(source.id.uuidString)/live/\(index)", sourceID: source.id, number: index + 1, name: name, group: groups[index],
                     epgID: "c\(index)", locator: .direct(sample), catchup: index % 2 == 0 ? Catchup(mode: .shift, days: 7) : nil)
+        }
+        // `-demoBouquets` : assez de catégories pour devoir faire défiler.
+        if launch.contains("-demoBouquets") {
+            for number in 1...40 {
+                list.append(Channel(id: "\(source.id.uuidString)/live/b\(number)", sourceID: source.id, number: 100 + number,
+                                    name: String(format: "Chaîne %02d", number), group: String(format: "Bouquet %02d", number), locator: .direct(sample)))
+            }
         }
         var xml = "<tv>"
         let base = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 / 3600).rounded(.down) * 3600 - 4 * 3600)
@@ -497,12 +530,17 @@ public final class AppModel: ObservableObject {
             return Movie(id: "\(source.id.uuidString)/movie/\(index)", sourceID: source.id, title: title, group: movieGroups[index % 4],
                          rating: rating, addedAt: Date(), locator: .direct(sample))
         }
+        let demoEpisodes: (Int) -> [Episode] = { show in
+            ["Pilote", "La traversée", "Retour"].enumerated().map { index, title in
+                Episode(id: "e\(show)-\(index)", season: 1, number: index + 1, title: title, locator: .direct(sample))
+            }
+        }
         catalogs[source.id] = Catalog(
             channels: list,
             movies: demoMovies,
             series: ["Les îles", "Bureau 12", "Altitude"].enumerated().map {
                 Series(id: "\(source.id.uuidString)/series/\($0.offset)", sourceID: source.id, title: $0.element, group: "Séries",
-                       episodes: [Episode(id: "e\($0.offset)", season: 1, number: 1, title: "Pilote", locator: .direct(sample))])
+                       episodes: demoEpisodes($0.offset))
             })
         library = UserLibrary()
         for index in [0, 2, 3] { library.favorites.append(list[index].id) }
@@ -532,6 +570,7 @@ public final class AppModel: ObservableObject {
             return
         }
         downloads.loadDemo(queue)
+        if arguments.contains("-demoEpisode") { play(series[0].episodes[1], of: series[0]) }
         if arguments.contains("-demoPlayer") { playing = item(for: list[0], in: list) }
     }
     #endif

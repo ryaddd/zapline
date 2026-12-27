@@ -14,8 +14,8 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "CA73E0A7114B1ECDE5A4301E"
-               BuildableName = "Zapelio.app"
+               BlueprintIdentifier = "1AEDACF6D078F6882CBB49B6"
+               BuildableName = "Zapline.app"
                BlueprintName = "Zapline"
                ReferencedContainer = "container:Zapline.xcodeproj">
             </BuildableReference>
@@ -30,13 +30,23 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "CA73E0A7114B1ECDE5A4301E"
-            BuildableName = "Zapelio.app"
+            BlueprintIdentifier = "1AEDACF6D078F6882CBB49B6"
+            BuildableName = "Zapline.app"
             BlueprintName = "Zapline"
             ReferencedContainer = "container:Zapline.xcodeproj">
          </BuildableReference>
       </MacroExpansion>
       <Testables>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "9E213B4F52BE1424A4AD79E9"
+               BuildableName = "ZaplineUITests.xctest"
+               BlueprintName = "ZaplineUITests"
+               ReferencedContainer = "container:Zapline.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction
@@ -53,8 +63,8 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "CA73E0A7114B1ECDE5A4301E"
-            BuildableName = "Zapelio.app"
+            BlueprintIdentifier = "1AEDACF6D078F6882CBB49B6"
+            BuildableName = "Zapline.app"
             BlueprintName = "Zapline"
             ReferencedContainer = "container:Zapline.xcodeproj">
          </BuildableReference>
@@ -70,8 +80,8 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "CA73E0A7114B1ECDE5A4301E"
-            BuildableName = "Zapelio.app"
+            BlueprintIdentifier = "1AEDACF6D078F6882CBB49B6"
+            BuildableName = "Zapline.app"
             BlueprintName = "Zapline"
             ReferencedContainer = "container:Zapline.xcodeproj">
          </BuildableReference>

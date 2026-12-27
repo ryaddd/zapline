@@ -13,10 +13,7 @@ struct PlayerView: View {
     @State private var showVolume = false
     #endif
     @State private var showChannels = false
-    /// Catégorie choisie dans la liste ; sinon celle de la chaîne en cours.
-    @State private var panelGroup: String?
     @State private var hideTask: Task<Void, Never>?
-    @State private var scrubbing: Double?
     /// Pour les captures automatiques.
     @State private var keepsControls = false
     let item: PlayItem
@@ -64,6 +61,10 @@ struct PlayerView: View {
         .onChange(of: item) { new in
             controller.open(new)
             if !showChannels { reveal() }
+        }
+        .onChange(of: controller.phase) { phase in
+            // Fin d'un film ou d'un épisode : on montre de quoi continuer.
+            if phase == .ended { reveal() }
         }
         .onChange(of: controller.notice) { notice in
             guard notice != nil else { return }
@@ -113,7 +114,11 @@ struct PlayerView: View {
             .background(LinearGradient(colors: [.black.opacity(0.8), .clear], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
             Spacer()
             VStack(alignment: .leading, spacing: 12) {
-                if item.isLive { liveInfo } else { scrubber }
+                if item.isLive { liveInfo } else {
+                    Scrubber(clock: controller.clock, seek: controller.seek) { editing in
+                        if editing { hideTask?.cancel() } else { reveal() }
+                    }
+                }
                 #if os(iOS)
                 if showVolume {
                     HStack(spacing: 12) {
@@ -132,10 +137,12 @@ struct PlayerView: View {
                         button("arrow.uturn.backward", "Dernière chaîne regardée") { previousChannel() }
                         #endif
                     } else {
+                        if item.isEpisode { episodeButton(-1) }
                         button("gobackward.10", "Reculer de 10 secondes") { controller.skip(-10) }
                     }
                     button(controller.phase == .playing ? "pause.fill" : "play.fill", "Lecture ou pause") { controller.togglePlay() }
                     if !item.isLive { button("goforward.30", "Avancer de 30 secondes") { controller.skip(30) } }
+                    if item.isEpisode { episodeButton(1) }
                     Spacer()
                     if item.isLive, showsRecordButton {
                         button(controller.isRecording ? "stop.circle.fill" : "record.circle", controller.isRecording ? "Arrêter l'enregistrement" : "Enregistrer") {
@@ -223,42 +230,33 @@ struct PlayerView: View {
         }
     }
 
-    private var scrubber: some View {
-        HStack(spacing: 10) {
-            Text((scrubbing ?? controller.position).timecode)
-            Slider(value: Binding(get: { min(scrubbing ?? controller.position, max(1, controller.duration)) }, set: { scrubbing = $0 }),
-                   in: 0...max(1, controller.duration)) { editing in
-                if editing { hideTask?.cancel() } else {
-                    if let target = scrubbing { controller.seek(to: target) }
-                    scrubbing = nil
-                    reveal()
-                }
-            }
-            .disabled(controller.duration <= 0)
-            .accessibilityLabel("Position")
-            Text(controller.duration.timecode)
-        }
-        .font(.caption.monospacedDigit())
+    private func episodeButton(_ step: Int) -> some View {
+        let open = model.neighbour(step, of: item)
+        return button(step > 0 ? "forward.end.fill" : "backward.end.fill", step > 0 ? "Épisode suivant" : "Épisode précédent") { open?() }
+            .disabled(open == nil)
+            .opacity(open == nil ? 0.35 : 1)
     }
 
     private var tracksMenu: some View {
         Menu {
-            if let engine = controller.engine {
-                let audio = engine.audioTracks
-                if audio.count > 1 {
-                    Menu("Audio") {
-                        ForEach(audio) { track in
-                            Button { engine.selectedAudio = track.id } label: { trackLabel(track.name, engine.selectedAudio == track.id) }
-                        }
+            let tracks = controller.tracks
+            if tracks.audio.count > 1 {
+                Menu("Audio") {
+                    ForEach(tracks.audio) { track in
+                        Button { controller.select(audio: track.id) } label: { trackLabel(track.name, tracks.selectedAudio == track.id) }
                     }
                 }
-                let subtitles = engine.subtitleTracks
-                if !subtitles.isEmpty {
-                    Menu("Sous-titres") {
-                        Button { engine.selectedSubtitle = nil } label: { trackLabel("Désactivés", engine.selectedSubtitle == nil) }
-                        ForEach(subtitles) { track in
-                            Button { engine.selectedSubtitle = track.id } label: { trackLabel(track.name, engine.selectedSubtitle == track.id) }
-                        }
+            }
+            if !tracks.subtitles.isEmpty {
+                Menu("Sous-titres") {
+                    Button { controller.select(subtitle: nil) } label: { trackLabel("Désactivés", tracks.selectedSubtitle == nil) }
+                    ForEach(tracks.subtitles) { track in
+                        Button { controller.select(subtitle: track.id) } label: { trackLabel(track.name, tracks.selectedSubtitle == track.id) }
+                    }
+                }
+                Menu("Taille des sous-titres") {
+                    ForEach(SubtitleSize.allCases, id: \.self) { size in
+                        Button { controller.subtitleSize = size } label: { trackLabel(size.label, controller.subtitleSize == size) }
                     }
                 }
             }
@@ -306,7 +304,7 @@ struct PlayerView: View {
         GeometryReader { proxy in
             let isTall = proxy.size.height > proxy.size.width
             Color.black.opacity(0.001).onTapGesture { togglePanel() }
-            channelList
+            ChannelPanel(current: item.channel, close: togglePanel)
                 .frame(width: isTall ? proxy.size.width : min(380, proxy.size.width * 0.5),
                        height: isTall ? proxy.size.height * 0.36 : proxy.size.height)
                 .background(Theme.background.opacity(0.94).ignoresSafeArea())
@@ -314,50 +312,7 @@ struct PlayerView: View {
         }
     }
 
-    private var channelList: some View {
-        let group = panelGroup ?? item.channel?.group ?? AppModel.allGroup
-        let list = model.channels(in: group)
-        return VStack(spacing: 0) {
-            HStack {
-                Menu {
-                    ForEach(model.channelCategories) { category in
-                        Button { panelGroup = category.name } label: { trackLabel(category.name, category.name == group) }
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Text(group).font(.headline).lineLimit(1)
-                        Image(systemName: "chevron.up.chevron.down").font(.caption)
-                    }
-                }
-                .menuIndicator(.hidden)
-                #if os(macOS)
-                .menuStyle(.borderlessButton)
-                #endif
-                .accessibilityLabel("Catégorie : \(group)")
-                Spacer()
-                Button { togglePanel() } label: { Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Rectangle()) }
-                    .buttonStyle(.plain).accessibilityLabel("Fermer la liste")
-            }
-            .padding(.leading, 16).padding(.trailing, 4)
-            ScrollViewReader { scroll in
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(list) { channel in
-                            ChannelRow(channel: channel, now: Date(), isCompact: true) { model.play(channel, in: list) }
-                                .background(channel.id == item.channel?.id ? Theme.accent.opacity(0.28) : .clear, in: RoundedRectangle(cornerRadius: 8))
-                                .id(channel.id)
-                        }
-                    }
-                    .padding(.horizontal, 8).padding(.bottom, 16)
-                }
-                .onAppear { if let id = item.channel?.id { scroll.scrollTo(id, anchor: .center) } }
-                .id(group)
-            }
-        }
-    }
-
     private func togglePanel() {
-        panelGroup = nil
         withAnimation(.easeOut(duration: 0.2)) { showChannels.toggle() }
         if showChannels { hide() } else { reveal() }
     }
@@ -397,6 +352,18 @@ struct PlayerView: View {
     /// Raccourcis clavier du Mac et des claviers d'iPad.
     private var shortcuts: some View {
         Group {
+            Button("") { escape() }.keyboardShortcut(.escape, modifiers: [])
+            // La liste a un champ de texte : les touches y servent à écrire.
+            if !showChannels { playbackShortcuts }
+        }
+        .buttonStyle(.plain)
+        .frame(width: 0, height: 0)
+        .opacity(0)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var playbackShortcuts: some View {
+        Group {
             Button("") { controller.togglePlay(); reveal() }.keyboardShortcut(.space, modifiers: [])
             Button("") { zap(1) }.keyboardShortcut(.upArrow, modifiers: [])
             Button("") { zap(-1) }.keyboardShortcut(.downArrow, modifiers: [])
@@ -406,12 +373,11 @@ struct PlayerView: View {
             Button("") { fullScreen.toggle() }.keyboardShortcut("f", modifiers: [])
             Button("") { changeVolume(0.1) }.keyboardShortcut(.upArrow, modifiers: .command)
             Button("") { changeVolume(-0.1) }.keyboardShortcut(.downArrow, modifiers: .command)
-            Button("") { escape() }.keyboardShortcut(.escape, modifiers: [])
         }
-        .buttonStyle(.plain)
-        .frame(width: 0, height: 0)
-        .opacity(0)
-        .accessibilityHidden(true)
+        if item.isEpisode {
+            Button("") { model.neighbour(-1, of: item)?() }.keyboardShortcut(.leftArrow, modifiers: .command)
+            Button("") { model.neighbour(1, of: item)?() }.keyboardShortcut(.rightArrow, modifiers: .command)
+        }
     }
 
     private func doubleTap() {
@@ -456,6 +422,32 @@ struct PlayerView: View {
         #else
         SleepGuard.shared.set(active)
         #endif
+    }
+}
+
+/// Barre de position. Seule à suivre l'horloge, pour que le reste du lecteur ne soit pas redessiné chaque seconde.
+private struct Scrubber: View {
+    @ObservedObject var clock: PlaybackClock
+    let seek: (Double) -> Void
+    let onEditing: (Bool) -> Void
+    @State private var scrubbing: Double?
+
+    var body: some View {
+        let end = max(1, clock.duration)
+        HStack(spacing: 10) {
+            Text((scrubbing ?? clock.position).timecode)
+            Slider(value: Binding(get: { min(scrubbing ?? clock.position, end) }, set: { scrubbing = $0 }), in: 0...end) { editing in
+                if !editing {
+                    if let target = scrubbing { seek(target) }
+                    scrubbing = nil
+                }
+                onEditing(editing)
+            }
+            .disabled(clock.duration <= 0)
+            .accessibilityLabel("Position")
+            Text(clock.duration.timecode)
+        }
+        .font(.caption.monospacedDigit())
     }
 }
 

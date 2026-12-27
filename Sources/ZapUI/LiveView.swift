@@ -30,7 +30,6 @@ struct LiveView: View {
                 ProgressView()
             }
         }
-        .refreshable { await model.refreshAll() }
         // Relancée aussi quand la liste des chaînes change.
         .task(id: "\(query)/\(model.channels.count)") {
             guard !search.isEmpty else {
@@ -60,6 +59,8 @@ struct LiveView: View {
                 .padding(.bottom, 24)
             }
             .scrollDismissesKeyboard(.immediately)
+            // Sur les chaînes seulement : posé plus haut, ce geste gagnerait aussi la colonne des catégories.
+            .refreshable { await model.refreshAll() }
         }
     }
 

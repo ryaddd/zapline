@@ -27,6 +27,19 @@ final class DownloadTests: XCTestCase {
         XCTAssertEqual(queue.totalBytes, 500)
     }
 
+    func testNeighbourEpisodes() {
+        var queue = DownloadQueue()
+        for item in [episode("S", 2, 1), episode("S", 1, 2), episode("S", 1, 1), episode("T", 1, 3)] { queue.add(item) }
+        for id in ["S11", "S12", "S21", "T13"] { queue.set(id, .done) }
+        XCTAssertEqual(queue.episode(1, from: "S12")?.id, "S21")
+        XCTAssertEqual(queue.episode(-1, from: "S12")?.id, "S11")
+        XCTAssertNil(queue.episode(1, from: "S21"))
+        XCTAssertNil(queue.episode(-1, from: "T13"))
+        // Un épisode pas encore téléchargé n'est pas proposé.
+        queue.set("S12", .waiting)
+        XCTAssertEqual(queue.episode(1, from: "S11")?.id, "S21")
+    }
+
     func testLiveAndHLSAreRefused() {
         var queue = DownloadQueue()
         queue.add(movie("live", .xtreamLive(id: "1")))

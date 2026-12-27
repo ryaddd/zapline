@@ -1,0 +1,82 @@
+import XCTest
+
+/// Gestes essayés sur le simulateur iPhone, avec les données de démonstration.
+final class GestesTests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    private func launch(_ arguments: String...) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-demo"] + arguments
+        app.launch()
+        return app
+    }
+
+    private func button(_ start: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
+    }
+
+    /// Descend dans la liste placée à cette largeur de l'écran, puis vérifie qu'elle ne remonte pas toute seule.
+    private func scroll(to target: XCUIElement, at x: CGFloat, in app: XCUIApplication) {
+        for _ in 0..<20 where !(target.exists && target.isHittable) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.85))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.35)))
+        }
+        XCTAssertTrue(target.exists && target.isHittable, "La liste ne descend pas")
+        sleep(4)
+        XCTAssertTrue(target.exists && target.isHittable, "La liste est remontée toute seule")
+    }
+
+    /// Écrit une capture dans le journal, comme celles de `apps.yml`.
+    private func photo(_ name: String) {
+        let image = XCUIScreen.main.screenshot().image
+        let size = CGSize(width: image.size.width, height: image.size.height)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let data = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.6) { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        print("CAPTURE:\(name):\(data.base64EncodedString())")
+    }
+
+    func testBouquetsPageDirectCouche() {
+        let app = launch("-ecran=Direct", "-demoBouquets")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(button("Bouquet 01", in: app).waitForExistence(timeout: 20) || button("Toutes", in: app).exists)
+        let last = button("Bouquet 40", in: app)
+        scroll(to: last, at: 0.2, in: app)
+        last.tap()
+        XCTAssertTrue(app.staticTexts["Chaîne 40"].waitForExistence(timeout: 5))
+        photo("geste-direct-couche")
+    }
+
+    func testBouquetsLecteur() {
+        for (orientation, x) in [(UIDeviceOrientation.landscapeLeft, 0.75), (.portrait, 0.5)] {
+            let app = launch("-demoPlayer", "-demoBouquets", "-demoListe")
+            XCUIDevice.shared.orientation = orientation
+            let menu = button("Changer de catégorie", in: app)
+            XCTAssertTrue(menu.waitForExistence(timeout: 20))
+            sleep(2)
+            menu.tap()
+            let last = button("Bouquet 40", in: app)
+            scroll(to: last, at: x, in: app)
+            photo(orientation == .portrait ? "geste-lecteur-debout" : "geste-lecteur-couche")
+            last.tap()
+            XCTAssertTrue(app.staticTexts["Chaîne 40"].waitForExistence(timeout: 5))
+        }
+    }
+
+    func testEpisodesVoisins() {
+        let app = launch("-demoEpisode", "-demoCommandes")
+        XCTAssertTrue(app.staticTexts["La traversée"].waitForExistence(timeout: 20))
+        photo("geste-episode")
+        button("Épisode suivant", in: app).tap()
+        XCTAssertTrue(app.staticTexts["Retour"].waitForExistence(timeout: 5))
+        XCTAssertFalse(button("Épisode suivant", in: app).isEnabled)
+        button("Épisode précédent", in: app).tap()
+        XCTAssertTrue(app.staticTexts["La traversée"].waitForExistence(timeout: 5))
+        button("Épisode précédent", in: app).tap()
+        XCTAssertTrue(app.staticTexts["Pilote"].waitForExistence(timeout: 5))
+        XCTAssertFalse(button("Épisode précédent", in: app).isEnabled)
+    }
+}

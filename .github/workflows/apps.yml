@@ -29,9 +29,9 @@ jobs:
           path: paquets
           key: vlc-${{ hashFiles('Package.swift') }}
       - name: Compiler pour le simulateur
-        run: xcodebuild -project Zapline.xcodeproj -scheme Zapline -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build -clonedSourcePackagesDirPath paquets ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -quiet
+        run: xcodebuild build-for-testing -project Zapline.xcodeproj -scheme Zapline -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build -clonedSourcePackagesDirPath paquets ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -quiet
       - name: Lancer et photographier
-        timeout-minutes: 15
+        timeout-minutes: 18
         run: |
           # Le simulateur peut rester figé : chaque commande a une durée limite.
           sim() { d=$1; shift; perl -e 'alarm shift; exec @ARGV' "$d" xcrun simctl "$@"; }
@@ -71,6 +71,15 @@ jobs:
           DONNEES=$(sim 60 get_app_container "$ID" fr.zapline.app data)
           cmp Tests/Media/demo.mp4 "$DONNEES/Library/Application Support/Zapline/Downloads/"*.mp4 && echo "ESSAI iPhone : fichier identique"
           photo lecteur-vlc -demo -demoPlayer -demoVLC
+          photo sous-titres -demo -demoEpisode -demoSousTitres -demoPleinEcran
+          photo sous-titres-avant -demo -demoEpisode -demoSousTitres -demoPleinEcran -tailleSousTitres 100
+          echo "ID=$ID" >> "$GITHUB_ENV"
+      - name: Essayer les gestes
+        timeout-minutes: 12
+        shell: bash
+        run: |
+          xcrun simctl uninstall "$ID" fr.zapline.app
+          xcodebuild test-without-building -project Zapline.xcodeproj -scheme Zapline -destination "id=$ID" -derivedDataPath build -clonedSourcePackagesDirPath paquets 2>&1 | grep -E "CAPTURE:|Test Case|error:|\\*\\* TEST"
       - name: Petites captures dans le journal
         if: always()
         run: |
@@ -147,6 +156,8 @@ jobs:
           photo mac-lecteur -demo -demoPlayer -demoCommandes
           photo mac-plein-ecran -demo -demoPlayer -demoCommandes -demoPleinEcran
           photo mac-liste -demo -demoPlayer -demoListe
+          photo mac-bouquets -demo -demoPlayer -demoListe -demoCategories -demoBouquets
+          photo mac-episode -demo -demoEpisode -demoCommandes
           photo mac-lecteur-vlc -demo -demoPlayer -demoVLC -journalVLC
       - name: Petites captures dans le journal
         if: always()

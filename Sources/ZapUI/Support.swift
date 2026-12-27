@@ -321,6 +321,15 @@ struct SearchBox {
     let prompt: String
     let text: Binding<String>
 
+    /// `-demoCategories` ouvre les catégories pour les captures automatiques.
+    static var opensCategories: Bool {
+        #if DEBUG
+        return ProcessInfo.processInfo.arguments.contains("-demoCategories")
+        #else
+        return false
+        #endif
+    }
+
     /// `-demoRecherche=…` remplit le champ pour les captures automatiques.
     static var initialText: String {
         #if DEBUG
@@ -378,7 +387,7 @@ struct SearchCount: View {
 }
 
 /// Les catégories, une par ligne, avec le nombre de titres.
-private struct CategoryList: View {
+struct CategoryList: View {
     let categories: [CategoryItem]
     @Binding var selection: String
     @State private var filter = ""

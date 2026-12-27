@@ -3,6 +3,22 @@ import AVFoundation
 import SwiftUI
 import ZapCore
 
+/// Position de lecture, à part : elle change chaque seconde, et redessiner tout le lecteur
+/// à ce rythme remettait les menus ouverts en haut de leur liste.
+@MainActor
+final class PlaybackClock: ObservableObject {
+    @Published fileprivate(set) var position: Double = 0
+    @Published fileprivate(set) var duration: Double = 0
+}
+
+/// Pistes proposées par le flux et pistes choisies.
+struct TrackState: Equatable {
+    var audio: [MediaTrack] = []
+    var subtitles: [MediaTrack] = []
+    var selectedAudio: Int?
+    var selectedSubtitle: Int?
+}
+
 /// Pilote un moteur, passe à l'autre si la lecture échoue, et suit la position.
 @MainActor
 final class PlayerController: ObservableObject {
@@ -11,12 +27,20 @@ final class PlayerController: ObservableObject {
     @Published private(set) var item: PlayItem?
     @Published private(set) var phase: Phase = .loading
     @Published private(set) var engine: PlaybackEngine?
-    @Published private(set) var position: Double = 0
-    @Published private(set) var duration: Double = 0
+    let clock = PlaybackClock()
+    @Published private(set) var tracks = TrackState()
     @Published private(set) var isRecording = false
     @Published var notice: String?
     @Published var fit: VideoFit = .fit { didSet { engine?.fit = fit } }
     @Published var isMuted = false { didSet { engine?.isMuted = isMuted } }
+    /// Gardée d'une lecture à l'autre.
+    @Published var subtitleSize = SubtitleSize(rawValue: UserDefaults.standard.integer(forKey: "tailleSousTitres")) ?? .medium {
+        didSet {
+            guard subtitleSize != oldValue else { return }
+            UserDefaults.standard.set(subtitleSize.rawValue, forKey: "tailleSousTitres")
+            if let engine = engine as? AppleEngine { engine.subtitleSize = subtitleSize } else { restart() }
+        }
+    }
     /// De 0 à 1, gardé d'une lecture à l'autre.
     @Published var volume = UserDefaults.standard.object(forKey: "volume") as? Double ?? 1 {
         didSet {
@@ -31,6 +55,9 @@ final class PlayerController: ObservableObject {
 
     private struct Attempt { let url: URL; let useVLC: Bool }
     private var attempts: [Attempt] = []
+    private var current: Attempt?
+    /// Pistes à remettre après un redémarrage du moteur.
+    private var wantedTracks: TrackState?
     private var ticker: Task<Void, Never>?
     private var loadingSince = Date()
     private var retries = 0
@@ -49,8 +76,9 @@ final class PlayerController: ObservableObject {
         stopRecording()
         self.item = item
         retries = 0
-        position = 0
-        duration = 0
+        clock.duration = 0
+        tracks = TrackState()
+        wantedTracks = nil
         attempts = Self.plan(item.urls)
         #if os(iOS)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
@@ -72,17 +100,32 @@ final class PlayerController: ObservableObject {
 
     private func next() {
         guard let item, !attempts.isEmpty else { return }
-        let attempt = attempts.removeFirst()
-        position = 0
+        start(attempts.removeFirst(), of: item, at: item.startAt)
+    }
+
+    /// Relance le flux en cours au même endroit, avec un moteur neuf.
+    private func restart() {
+        guard let item, let current else { return }
+        stopRecording()
+        let place = item.isLive ? nil : clock.position
+        wantedTracks = tracks
+        shutEngine()
+        start(current, of: item, at: place)
+    }
+
+    private func start(_ attempt: Attempt, of item: PlayItem, at place: Double?) {
+        current = attempt
+        clock.position = 0
         phase = .loading
         loadingSince = Date()
         if (engine is VLCEngine) != attempt.useVLC || engine == nil {
             shutEngine()
-            engine = attempt.useVLC ? VLCEngine() : AppleEngine()
+            engine = attempt.useVLC ? VLCEngine(subtitleSize: subtitleSize) : AppleEngine()
+            (engine as? AppleEngine)?.subtitleSize = subtitleSize
         }
         engine?.onEvent = { [weak self] in self?.handle($0) }
         engine?.load(attempt.url, userAgent: item.channel?.userAgent ?? HTTP.userAgent,
-                     referrer: item.channel?.referrer, startAt: item.startAt)
+                     referrer: item.channel?.referrer, startAt: place)
         engine?.fit = fit
         engine?.isMuted = isMuted
         engine?.volume = volume
@@ -91,13 +134,14 @@ final class PlayerController: ObservableObject {
     private func handle(_ event: EngineEvent) {
         switch event {
         case .playing:
-            phase = .playing
+            // VLC répète cet état en pleine lecture : inutile de tout redessiner à chaque fois.
+            if phase != .playing { phase = .playing }
             engine?.isMuted = isMuted
         case .paused:
             if phase == .playing { phase = .paused }
         case .buffering:
             if phase != .loading { loadingSince = Date() }
-            phase = .loading
+            if phase != .loading { phase = .loading }
         case .ended:
             // Un direct ne se termine pas : c'est une coupure, on se reconnecte.
             if item?.isLive == true { reconnect("Le flux s'est interrompu") } else { phase = .ended; saveProgress() }
@@ -137,12 +181,13 @@ final class PlayerController: ObservableObject {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 guard let self, let engine = self.engine else { return }
                 // VLC ne signale pas toujours la fin du chargement : si la position avance, c'est que ça joue.
-                let advance = engine.position - self.position
+                let advance = engine.position - self.clock.position
                 if self.phase == .loading, advance > 0.2, advance < 3 { self.handle(.playing) }
-                self.position = engine.position
+                self.clock.position = engine.position
+                self.refreshTracks(of: engine)
                 // VLC ignore le volume tant que le son n'a pas démarré : on le lui redonne.
                 if abs(engine.volume - self.volume) > 0.02 { engine.volume = self.volume }
-                self.duration = engine.duration
+                self.clock.duration = engine.duration
                 seconds += 1
                 if seconds % 60 == 0 { self.retries = 0 }
                 if seconds % 10 == 0 { self.saveProgress() }
@@ -155,9 +200,31 @@ final class PlayerController: ObservableObject {
         }
     }
 
+    private func refreshTracks(of engine: PlaybackEngine) {
+        let found = TrackState(audio: engine.audioTracks, subtitles: engine.subtitleTracks,
+                               selectedAudio: engine.selectedAudio, selectedSubtitle: engine.selectedSubtitle)
+        if let wanted = wantedTracks, phase == .playing, !found.audio.isEmpty, found.subtitles.count >= wanted.subtitles.count {
+            wantedTracks = nil
+            if wanted.selectedAudio != found.selectedAudio, let audio = wanted.selectedAudio { engine.selectedAudio = audio }
+            if wanted.selectedSubtitle != found.selectedSubtitle { engine.selectedSubtitle = wanted.selectedSubtitle }
+            return
+        }
+        if found != tracks { tracks = found }
+    }
+
+    func select(audio id: Int) {
+        engine?.selectedAudio = id
+        if let engine { refreshTracks(of: engine) }
+    }
+
+    func select(subtitle id: Int?) {
+        engine?.selectedSubtitle = id
+        if let engine { refreshTracks(of: engine) }
+    }
+
     private func saveProgress() {
-        guard let item, item.channel == nil, duration > 0 else { return }
-        onProgress?(item.id, position, duration)
+        guard let item, item.channel == nil, clock.duration > 0 else { return }
+        onProgress?(item.id, clock.position, clock.duration)
     }
 
     func togglePlay() {
@@ -169,14 +236,14 @@ final class PlayerController: ObservableObject {
     }
 
     func seek(to seconds: Double) {
-        let target = min(max(0, seconds), max(0, duration - 1))
-        position = target
+        let target = min(max(0, seconds), max(0, clock.duration - 1))
+        clock.position = target
         engine?.seek(to: target)
     }
 
     func skip(_ seconds: Double) {
-        guard duration > 0 else { return }
-        seek(to: position + seconds)
+        guard clock.duration > 0 else { return }
+        seek(to: clock.position + seconds)
     }
 
     func toggleRecording() {

@@ -87,6 +87,11 @@ public struct DownloadQueue: Codable, Sendable {
 
     public mutating func remove(_ id: String) { items.removeAll { $0.id == id } }
 
+    /// L'épisode téléchargé juste avant (`-1`) ou juste après (`1`) dans la même série.
+    public func episode(_ step: Int, from id: String) -> DownloadItem? {
+        series.lazy.map { $0.episodes.filter { $0.state == .done } }.compactMap { $0.neighbour(step, of: id) }.first
+    }
+
     public var movies: [DownloadItem] { items.filter { $0.seriesTitle == nil } }
 
     /// Épisodes regroupés par série, dans l'ordre de diffusion.

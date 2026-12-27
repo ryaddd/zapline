@@ -1,5 +1,6 @@
 #if canImport(SwiftUI)
 import AVKit
+import CoreMedia
 import SwiftUI
 import VLCKitSPM
 import ZapCore
@@ -14,6 +15,9 @@ struct PlayItem: Identifiable, Equatable {
     var isReplay = false
     var zapList: [Channel] = []
     var startAt: Double?
+    /// Pour un épisode : sa série, qui donne les épisodes voisins.
+    var seriesID: String?
+    var isEpisode = false
 
     var isLive: Bool { channel != nil && !isReplay }
 
@@ -28,6 +32,20 @@ struct MediaTrack: Identifiable, Hashable {
 enum VideoFit: String, CaseIterable {
     case fit = "Adapter"
     case fill = "Remplir"
+}
+
+/// Taille du texte des sous-titres, en pourcentage de celle du moteur, jugée trop grande.
+enum SubtitleSize: Int, CaseIterable {
+    case small = 50, medium = 65, large = 85, huge = 110
+
+    var label: String {
+        switch self {
+        case .small: return "Petite"
+        case .medium: return "Moyenne"
+        case .large: return "Grande"
+        case .huge: return "Très grande"
+        }
+    }
 }
 
 enum EngineEvent {
@@ -158,9 +176,19 @@ final class AppleEngine: PlaybackEngine {
                 Task { @MainActor in self?.onEvent?(.failed("Le flux s'est interrompu")) }
             },
         ]
+        applySubtitleSize(to: item)
         player.replaceCurrentItem(with: item)
         if let startAt { seek(to: startAt) }
         player.play()
+    }
+
+    var subtitleSize: SubtitleSize = .medium {
+        didSet { if let item = player.currentItem { applySubtitleSize(to: item) } }
+    }
+
+    private func applySubtitleSize(to item: AVPlayerItem) {
+        let attributes = [kCMTextMarkupAttribute_RelativeFontSize as String: subtitleSize.rawValue]
+        item.textStyleRules = AVTextStyleRule(textMarkupAttributes: attributes).map { [$0] }
     }
 
     private func loadTracks(of item: AVPlayerItem) async {
@@ -247,7 +275,7 @@ final class VLCEngine: PlaybackEngine {
     #else
     private let surface = UIView()
     #endif
-    private let player = VLCMediaPlayer()
+    private let player: VLCMediaPlayer
     private let relay = VLCRelay()
     private var loaded = false
     private var pendingStart: Double?
@@ -256,7 +284,9 @@ final class VLCEngine: PlaybackEngine {
     var view: PlatformView { surface }
     let canRecord = true
 
-    init() {
+    /// VLC lit la taille des sous-titres à son démarrage : en changer demande un nouveau moteur.
+    init(subtitleSize: SubtitleSize) {
+        player = VLCMediaPlayer(options: ["--sub-text-scale=\(subtitleSize.rawValue)"])
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-journalVLC") {
             let logger = VLCConsoleLogger()

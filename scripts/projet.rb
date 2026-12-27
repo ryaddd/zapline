@@ -36,7 +36,7 @@ target.build_configurations.each do |configuration|
     'IPHONEOS_DEPLOYMENT_TARGET' => '16.0',
     'MACOSX_DEPLOYMENT_TARGET' => '13.0',
     'SWIFT_VERSION' => '5.0',
-    'MARKETING_VERSION' => '0.4.2',
+    'MARKETING_VERSION' => '0.4.3',
     'CURRENT_PROJECT_VERSION' => '1',
     'GENERATE_INFOPLIST_FILE' => 'NO',
     'INFOPLIST_FILE' => 'App/Info.plist',
@@ -48,8 +48,25 @@ target.build_configurations.each do |configuration|
   )
 end
 
+# Gestes essayés sur le simulateur (Tests/ZaplineUITests). N'entre pas dans l'app.
+essais = project.new_target(:ui_test_bundle, 'ZaplineUITests', :ios, '16.0')
+essais.add_file_references([project.new_group('ZaplineUITests', 'Tests/ZaplineUITests').new_file('GestesTests.swift')])
+essais.frameworks_build_phase.clear
+essais.add_dependency(target)
+essais.build_configurations.each do |configuration|
+  configuration.build_settings.merge!(
+    'PRODUCT_BUNDLE_IDENTIFIER' => 'fr.zapline.app.essais',
+    'TEST_TARGET_NAME' => 'Zapline',
+    'GENERATE_INFOPLIST_FILE' => 'YES',
+    'TARGETED_DEVICE_FAMILY' => '1,2',
+    'SWIFT_VERSION' => '5.0',
+    'CODE_SIGN_STYLE' => 'Automatic'
+  )
+end
+
 project.save
 scheme = Xcodeproj::XCScheme.new
 scheme.add_build_target(target)
 scheme.set_launch_target(target)
+scheme.add_test_target(essais)
 scheme.save_as(project.path, 'Zapline', true)

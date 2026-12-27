@@ -226,6 +226,14 @@ extension Sequence {
     }
 }
 
+extension Array where Element: Identifiable {
+    /// L'élément placé `step` rangs après celui-ci, s'il existe.
+    public func neighbour(_ step: Int, of id: Element.ID) -> Element? {
+        guard let index = firstIndex(where: { $0.id == id }), indices.contains(index + step) else { return nil }
+        return self[index + step]
+    }
+}
+
 extension String {
     /// Forme comparable : sans accents, sans casse.
     public var searchKey: String {
