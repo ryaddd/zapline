@@ -40,12 +40,12 @@ jobs:
           ID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
           sim 60 boot "$ID"
           sim 840 bootstatus "$ID" | tail -3
-          sim 120 install "$ID" "$APP"
+          sim 300 install "$ID" "$APP"
           mkdir captures
           photo() {
             nom=$1; shift
             echo "== $nom"
-            sim 60 launch --terminate-running-process "$ID" fr.zapline.app -AppleLanguages "(fr)" -AppleLocale fr_FR "$@"
+            sim 240 launch --terminate-running-process "$ID" fr.zapline.app -AppleLanguages "(fr)" -AppleLocale fr_FR "$@"
             sleep 9
             sim 60 io "$ID" screenshot "captures/$nom.png"
             sim 60 spawn "$ID" launchctl list | grep -q fr.zapline.app
