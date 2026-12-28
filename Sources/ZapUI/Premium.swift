@@ -144,7 +144,7 @@ struct PremiumView: View {
         switch reason {
         case .playlists: return "La version gratuite permet une seule liste. Premium lève cette limite."
         case .downloads: return "Les téléchargements font partie de Premium."
-        case nil: return "Un seul paiement, sans abonnement."
+        case nil: return "Tout Zapelio, sans limite."
         }
     }
 
@@ -161,9 +161,11 @@ struct PremiumView: View {
                 }
                 if let product = premium.product {
                     Button { Task { await premium.buy() } } label: {
-                        Text("Débloquer pour \(product.displayPrice)").fontWeight(.semibold).foregroundStyle(.black).frame(maxWidth: .infinity)
+                        Text("Débloquer pour \(product.displayPrice)").font(.headline).foregroundStyle(.black).frame(maxWidth: .infinity, minHeight: 48)
+                            .background(Theme.accent, in: RoundedRectangle(cornerRadius: 12))
+                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
+                    .buttonStyle(.plain)
                     Text("Un seul paiement, sans abonnement.").font(.footnote).foregroundStyle(Theme.secondary)
                 } else if !premium.isWorking {
                     Button("Réessayer") { Task { await premium.loadProduct() } }.buttonStyle(.bordered)
