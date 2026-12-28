@@ -3,6 +3,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      zip:
+        description: Remplacer le zip Mac public par cette version (sans achat possible, donc limitée au gratuit)
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -262,7 +267,8 @@ jobs:
           name: captures-mac
           path: captures
       - name: Mettre à jour le lien de téléchargement fixe
-        if: github.ref == 'refs/heads/main'
+        # Depuis la 0.5.0, l'achat ne marche que par l'App Store : le zip reste en 0.4.7, complet, sauf demande.
+        if: github.ref == 'refs/heads/main' && inputs.zip
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
