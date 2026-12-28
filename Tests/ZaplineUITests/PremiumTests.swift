@@ -74,11 +74,13 @@ final class PremiumTests: XCTestCase {
     }
 
     func testPremiumTelechargement() {
-        launch("-ecran=Films", "-demoPremium")
+        launch("-ecran=Films", "-demoPremium", "-demoServeur=http://127.0.0.1:8765/demo.mp4")
         openFirstMovie()
         tap("Télécharger")
         XCTAssertFalse(app.buttons["Restaurer mon achat"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["Télécharger"].exists, "Le téléchargement n'est pas parti")
+        // Le vrai fichier doit arriver jusqu'au bout, puis se retrouver dans « Hors ligne ».
+        XCTAssertTrue(app.buttons["Téléchargé"].waitForExistence(timeout: 120), "Le téléchargement n'arrive pas au bout")
         photo("telechargement")
     }
 

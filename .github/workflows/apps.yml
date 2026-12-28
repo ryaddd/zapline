@@ -84,7 +84,11 @@ jobs:
           curl -s --max-time 5 --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8765/demo.mp4
           photo hors-ligne -demo -essaiTelechargement=http://127.0.0.1:8765/demo.mp4
           DONNEES=$(sim 60 get_app_container "$ID" fr.zapline.app data)
-          cmp Tests/Media/demo.mp4 "$DONNEES/Library/Application Support/Zapline/Downloads/"*.mp4 && echo "ESSAI iPhone : fichier identique"
+          # Le simulateur peut mettre plus d'une minute à livrer un téléchargement d'arrière-plan.
+          for i in $(seq 90); do ls "$DONNEES/Library/Application Support/Zapline/Downloads/"*.mp4 >/dev/null 2>&1 && break; sleep 1; done
+          cat "$DONNEES/Library/Application Support/Zapline/Downloads/queue.json"; echo " après $i s"
+          cmp Tests/Media/demo.mp4 "$DONNEES/Library/Application Support/Zapline/Downloads/"*.mp4
+          echo "ESSAI iPhone : fichier identique"
           photo lecteur-vlc -demo -demoPlayer -demoVLC
       - name: Petites captures dans le journal
         if: always()

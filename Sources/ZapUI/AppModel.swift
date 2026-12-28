@@ -579,11 +579,17 @@ public final class AppModel: ObservableObject {
                 downloads.remove(item.id)
                 await downloads.start { _ in address }
                 downloads.add([item])
-                for _ in 0..<50 where downloads.file(for: item.id) == nil { try? await Task.sleep(nanoseconds: 100_000_000) }
+                for _ in 0..<900 where downloads.file(for: item.id) == nil { try? await Task.sleep(nanoseconds: 100_000_000) }
                 let state = downloads.queue[item.id]
                 NSLog("%@", "ESSAI \(state?.state.rawValue ?? "absent") \(state?.bytes ?? 0) \(state?.failure ?? "")")
                 if let state, state.state == .done { playDownload(state) }
             }
+            return
+        }
+        // `-demoServeur=http://…` : liste vide, et chaque téléchargement demandé dans l'app reçoit vraiment ce fichier.
+        if let address = arguments.first(where: { $0.hasPrefix("-demoServeur=") }).flatMap({ URL(string: String($0.dropFirst(13))) }) {
+            for item in downloads.queue.items { downloads.remove(item.id) }
+            Task { await downloads.start { _ in address } }
             return
         }
         downloads.loadDemo(queue)
