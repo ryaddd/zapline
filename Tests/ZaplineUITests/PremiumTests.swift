@@ -77,6 +77,15 @@ final class PremiumTests: XCTestCase {
         XCTAssertTrue(app.buttons["Télécharger"].waitForExistence(timeout: 5), "Le téléchargement est parti sans Premium")
     }
 
+    /// Le simulateur n'a pas d'app de mail : l'adresse doit alors être proposée.
+    func testSignalerUnProbleme() {
+        launch("-ecran=Réglages")
+        tap("Signaler un problème")
+        XCTAssertTrue(app.buttons["Copier l'adresse"].waitForExistence(timeout: 10), "Aucune adresse proposée")
+        photo("aide")
+        tap("Copier l'adresse")
+    }
+
     func testPremiumPlusieursListes() {
         launch("-ecran=Réglages", "-demoPremium")
         XCTAssertTrue(app.staticTexts["Premium est actif"].waitForExistence(timeout: 20))

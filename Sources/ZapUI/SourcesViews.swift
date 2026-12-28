@@ -169,6 +169,10 @@ struct SettingsView: View {
             SwiftUI.Section("Guide TV") {
                 Text("\(model.guide.programmeCount) programmes chargés").foregroundStyle(Theme.secondary)
             }
+            SwiftUI.Section("Aide") {
+                SupportButton()
+                Text("Tes listes et tes mots de passe ne sont jamais joints au message.").font(.footnote).foregroundStyle(Theme.secondary)
+            }
             SwiftUI.Section("Catégories de chaînes affichées") {
                 ForEach(model.channelGroups, id: \.self) { group in
                     Toggle(group, isOn: Binding(get: { !model.library.hiddenGroups.contains(group) },
