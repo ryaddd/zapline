@@ -3,6 +3,11 @@ name: TestFlight
 on:
   workflow_dispatch:
     inputs:
+      plateforme:
+        description: Appareils visés
+        type: choice
+        options: [iOS, macOS]
+        default: iOS
       essai:
         description: Tout préparer sans rien envoyer à Apple
         type: boolean
@@ -12,7 +17,8 @@ permissions:
 concurrency: testflight
 jobs:
   envoi:
-    runs-on: macos-26
+    # Les machines macos-26 se font attendre ; macos-15 a aussi Xcode 26.
+    runs-on: ${{ inputs.plateforme == 'macOS' && 'macos-15' || 'macos-26' }}
     timeout-minutes: 40
     env:
       TEAM_ID: 5429J4LPRP
@@ -37,8 +43,20 @@ jobs:
         with:
           path: paquets
           key: vlc-${{ hashFiles('Package.swift') }}
+      - name: Choisir Xcode 26
+        if: inputs.plateforme == 'macOS'
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)"
       - name: Archiver, sans signature
-        run: xcodebuild archive -project Zapline.xcodeproj -scheme Zapline -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Zapline.xcarchive" -clonedSourcePackagesDirPath paquets DEVELOPMENT_TEAM="$TEAM_ID" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" CODE_SIGNING_ALLOWED=NO
+        run: xcodebuild archive -project Zapline.xcodeproj -scheme Zapline -configuration Release -destination 'generic/platform=${{ inputs.plateforme }}' -archivePath "$RUNNER_TEMP/Zapline.xcarchive" -clonedSourcePackagesDirPath paquets DEVELOPMENT_TEAM="$TEAM_ID" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" CODE_SIGNING_ALLOWED=NO
+      - name: Inscrire les droits du Mac
+        if: inputs.plateforme == 'macOS'
+        # L'export reprend les droits (bac à sable, réseau…) dans la signature de l'archive : il en faut donc une, provisoire.
+        run: |
+          APP="$RUNNER_TEMP/Zapline.xcarchive/Products/Applications/Zapelio.app"
+          find "$APP/Contents/Frameworks" -maxdepth 1 -name '*.framework' -exec codesign --force --sign - {} \;
+          codesign --force --sign - --entitlements App/Mac.entitlements "$APP"
+          codesign --verify --deep --strict "$APP"
+          lipo -archs "$APP/Contents/MacOS/Zapelio"
       - name: Signer et envoyer
         if: ${{ !inputs.essai }}
         env:
