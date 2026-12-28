@@ -37,6 +37,10 @@ public final class DownloadManager: NSObject, ObservableObject {
         return URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
     }()
 
+    /// Secours quand le service d'arrière-plan d'iOS refuse une tâche sans raison : l'app télécharge alors elle-même.
+    private lazy var foregroundSession = URLSession(configuration: .default, delegate: self, delegateQueue: .main)
+    private var inForeground: Set<String> = []
+
     private override init() {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         var folder = base.appendingPathComponent("Zapline/Downloads")
@@ -137,6 +141,7 @@ public final class DownloadManager: NSObject, ObservableObject {
             queue.set(item.id, .failed, failure: "La source de cette vidéo a été supprimée.")
             return advance()
         }
+        let session = inForeground.contains(item.id) ? foregroundSession : self.session
         let saved = store.url(resumeName(item))
         let new: URLSessionDownloadTask
         if let data = try? Data(contentsOf: saved) {
@@ -213,6 +218,14 @@ public final class DownloadManager: NSObject, ObservableObject {
         // Annulé par nous : pause, suppression ou manque de place, déjà traités.
         if details.code == NSURLErrorCancelled, finished !== task { return }
         guard item.state == .running else { return }
+        #if os(iOS)
+        if details.domain == NSURLErrorDomain, details.code == NSURLErrorUnknown, inForeground.insert(id).inserted {
+            NSLog("%@", "Arrière-plan refusé, téléchargement dans l'app : \(details.userInfo)")
+            queue.set(id, .waiting)
+            clearTask(id)
+            return advance()
+        }
+        #endif
         if let data = details.userInfo[NSURLSessionDownloadTaskResumeData] as? Data {
             try? data.write(to: store.url(resumeName(item)), options: .atomic)
         }
