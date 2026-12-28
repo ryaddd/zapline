@@ -34,7 +34,7 @@ jobs:
           path: paquets
           key: vlc-${{ hashFiles('Package.swift') }}
       - name: Compiler pour le simulateur
-        run: xcodebuild build-for-testing -project Zapline.xcodeproj -scheme Zapline -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build -clonedSourcePackagesDirPath paquets ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -quiet
+        run: xcodebuild build-for-testing -project Zapline.xcodeproj -scheme Zapline -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build -clonedSourcePackagesDirPath paquets ARCHS=arm64 CODE_SIGN_IDENTITY=- -quiet
       - name: Démarrer l'iPhone simulé
         timeout-minutes: 20
         run: |
@@ -42,6 +42,8 @@ jobs:
           sim() { d=$1; shift; perl -e 'alarm shift; exec @ARGV' "$d" xcrun simctl "$@"; }
           APP=build/Build/Products/Debug-iphonesimulator/Zapelio.app
           cp Tests/Media/demo.* "$APP/"
+          # Une app sans signature n'a ni trousseau ni téléchargements d'arrière-plan : on signe pour la machine seule.
+          codesign --force --sign - --preserve-metadata=entitlements "$APP"
           ID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
           sim 60 boot "$ID"
           sim 840 bootstatus "$ID" | tail -3
@@ -135,8 +137,9 @@ jobs:
           echo "IPAD=$IPAD" >> "$GITHUB_ENV"
       - name: Compiler pour le simulateur
         run: |
-          xcodebuild build-for-testing -project Zapline.xcodeproj -scheme Zapline -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build -clonedSourcePackagesDirPath paquets ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -quiet
+          xcodebuild build-for-testing -project Zapline.xcodeproj -scheme Zapline -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build -clonedSourcePackagesDirPath paquets ARCHS=arm64 CODE_SIGN_IDENTITY=- -quiet
           cp Tests/Media/demo.* build/Build/Products/Debug-iphonesimulator/Zapelio.app/
+          codesign --force --sign - --preserve-metadata=entitlements build/Build/Products/Debug-iphonesimulator/Zapelio.app
           cat > essayer.sh <<'FIN'
           set -o pipefail
           # Le simulateur de ces machines n'atteint pas un serveur local : les fichiers viennent du dépôt, par internet.
