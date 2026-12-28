@@ -240,7 +240,7 @@ private struct SourcePicker: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
         }
         .frame(minWidth: 320, idealWidth: 420, minHeight: 320)
-        .sheet(isPresented: $adding) { AddSourceView() }
+        .sheet(isPresented: $adding) { AddSourceGate() }
     }
 
     private func row(_ title: String, isOn: Bool, choose: @escaping () -> Void) -> some View {

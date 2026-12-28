@@ -15,7 +15,7 @@ struct WelcomeView: View {
             Button("Ajouter une source") { adding = true }.buttonStyle(.borderedProminent).controlSize(.large)
         }
         .padding()
-        .sheet(isPresented: $adding) { AddSourceView() }
+        .sheet(isPresented: $adding) { AddSourceGate() }
     }
 }
 
@@ -138,9 +138,19 @@ struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
     @State private var adding = false
     @State private var removing: Source?
+    @ObservedObject private var premium = Premium.shared
+    @State private var showsPremium = false
 
     var body: some View {
         Form {
+            SwiftUI.Section("Zapelio Premium") {
+                if premium.isActive {
+                    Label("Premium est actif", systemImage: "checkmark.seal.fill").foregroundStyle(Theme.accent)
+                } else {
+                    Text("Plusieurs listes et téléchargements, en un seul paiement.").foregroundStyle(Theme.secondary)
+                    Button("Découvrir Premium") { showsPremium = true }
+                }
+            }
             SwiftUI.Section("Sources") {
                 ForEach(model.sources) { source in
                     HStack {
@@ -169,7 +179,11 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
         .background(Theme.background)
-        .sheet(isPresented: $adding) { AddSourceView() }
+        .sheet(isPresented: $adding) { AddSourceGate() }
+        .sheet(isPresented: $showsPremium) { PremiumView() }
+        #if DEBUG
+        .onAppear { if ProcessInfo.processInfo.arguments.contains("-demoOffre") { showsPremium = true } }
+        #endif
         .confirmationDialog("Supprimer cette source ?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { source in
             Button("Supprimer \(source.name)", role: .destructive) { model.remove(source) }
         } message: { _ in

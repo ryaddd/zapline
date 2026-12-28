@@ -46,7 +46,7 @@ jobs:
         timeout-minutes: 16
         shell: bash
         run: |
-          xcodebuild test-without-building -project Zapline.xcodeproj -scheme Zapline -destination "id=$ID" -derivedDataPath build -clonedSourcePackagesDirPath paquets 2>&1 | grep -E "CAPTURE:|Test Case|error:|\\*\\* TEST"
+          xcodebuild test-without-building -only-testing:ZaplineUITests/GestesTests -project Zapline.xcodeproj -scheme Zapline -destination "id=$ID" -derivedDataPath build -clonedSourcePackagesDirPath paquets 2>&1 | grep -E "CAPTURE:|Test Case|error:|\\*\\* TEST"
       - name: Lancer et photographier
         if: always()
         timeout-minutes: 20
@@ -98,6 +98,46 @@ jobs:
         with:
           name: captures-iphone
           path: captures
+
+  achat:
+    # Gratuit et payant, avec la boutique simulée d'Apple. Elle ne marche plus en ligne de commande
+    # sur les simulateurs récents (26.5) : on prend une version d'iOS où elle marche encore.
+    needs: moteur
+    runs-on: macos-15
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        appareil: [iPhone, iPad]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: paquets
+          key: vlc-${{ hashFiles('Package.swift') }}
+      - name: Choisir Xcode 26 et le simulateur
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)"
+          xcodebuild -version
+          xcrun simctl list runtimes
+          for v in 26-2 26-1 26-0 18-6 18-5; do
+            ID=$(xcrun simctl list devices available -j | jq -r --arg v "iOS-$v" --arg a "${{ matrix.appareil }}" '[.devices | to_entries[] | select(.key | endswith($v)) | .value[] | select(.name | startswith($a))][0].udid // empty')
+            [ -n "$ID" ] && break
+          done
+          [ -n "$ID" ] || { echo "::error::Aucun simulateur compatible"; exit 1; }
+          echo "Simulateur : iOS $v"
+          echo "ID=$ID" >> "$GITHUB_ENV"
+      - name: Compiler pour le simulateur
+        run: xcodebuild build-for-testing -project Zapline.xcodeproj -scheme Zapline -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build -clonedSourcePackagesDirPath paquets ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -quiet
+      - name: Essayer gratuit et payant
+        timeout-minutes: 30
+        shell: bash
+        run: |
+          cp Tests/Media/demo.* build/Build/Products/Debug-iphonesimulator/Zapelio.app/
+          (cd Tests/Media && python3 -m http.server 8765 >/dev/null 2>&1 &)
+          xcrun simctl boot "$ID"
+          perl -e 'alarm shift; exec @ARGV' 840 xcrun simctl bootstatus "$ID" | tail -3
+          xcodebuild test-without-building -only-testing:ZaplineUITests/PremiumTests -project Zapline.xcodeproj -scheme Zapline -destination "id=$ID" -derivedDataPath build -clonedSourcePackagesDirPath paquets 2>&1 | grep -E "CAPTURE:|Test Case|error:|\\*\\* TEST"
 
   mac:
     needs: moteur
@@ -164,6 +204,14 @@ jobs:
           photo mac-hors-ligne -demo -essaiTelechargement=http://127.0.0.1:8765/demo.mp4
           grep ESSAI mac-hors-ligne.log
           grep -q "ESSAI done $(stat -f %z Tests/Media/demo.mp4)" mac-hors-ligne.log
+          # Deuxième liste : refusée en gratuit, ajoutée en Premium.
+          photo mac-gratuit -demo -ecran=Réglages -essaiListe=http://127.0.0.1:8765/liste.m3u
+          grep "ESSAI LISTE" mac-gratuit.log
+          grep -q "ESSAI LISTE refusée, 1 listes" mac-gratuit.log
+          photo mac-premium -demo -demoPremium -ecran=Réglages -essaiListe=http://127.0.0.1:8765/liste.m3u
+          grep "ESSAI LISTE" mac-premium.log
+          grep -q "ESSAI LISTE ajoutée, 2 listes" mac-premium.log
+          photo mac-offre -demo -ecran=Réglages -demoOffre
           photo mac-lecteur -demo -demoPlayer -demoCommandes
           photo mac-plein-ecran -demo -demoPlayer -demoCommandes -demoPleinEcran
           photo mac-liste -demo -demoPlayer -demoListe

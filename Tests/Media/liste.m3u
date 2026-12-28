@@ -1,0 +1,3 @@
+#EXTM3U
+#EXTINF:-1 group-title="Deuxième liste",Chaîne de la deuxième liste
+http://127.0.0.1:8765/demo.ts

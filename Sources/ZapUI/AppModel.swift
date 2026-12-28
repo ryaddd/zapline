@@ -25,6 +25,7 @@ public final class AppModel: ObservableObject {
     @Published private var episodesBySeries: [String: [Episode]] = [:]
 
     let downloads = DownloadManager.shared
+    let premium = Premium.shared
     private(set) var channelGroups: [String] = []
     // Calculés une fois par mise à jour : un abonnement peut compter plus de cent mille titres.
     private var channelsByGroup: [String: [Channel]] = [:]
@@ -80,7 +81,11 @@ public final class AppModel: ObservableObject {
         return catalogs[source.id].map { $0.fetchedAt.timeIntervalSinceNow < -12 * 3600 } ?? true
     }
 
+    /// La version gratuite se limite à une liste. Celles déjà ajoutées restent toujours utilisables.
+    var canAddSource: Bool { FreePlan.canAddSource(existing: sources.count, isPremium: premium.isActive) }
+
     func add(name: String, kind: Source.Kind, secret: SourceSecret, epgURL: URL?) async throws {
+        guard canAddSource else { throw PremiumError.sourceLimit }
         var source = Source(name: name, kind: kind, epgURL: epgURL)
         busy = "Connexion à \(name)…"
         defer { busy = nil }
@@ -101,6 +106,7 @@ public final class AppModel: ObservableObject {
     }
 
     func addFile(_ url: URL) async throws {
+        guard canAddSource else { throw PremiumError.sourceLimit }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let source = Source(name: url.deletingPathExtension().lastPathComponent, kind: .file)
@@ -555,6 +561,17 @@ public final class AppModel: ObservableObject {
         queue.set("d1", .done, bytes: 734_000_000)
         queue.set("d2", .running)
         let arguments = ProcessInfo.processInfo.arguments
+        // `-essaiListe=http://…` ajoute une deuxième liste par le même chemin que le formulaire.
+        if let address = arguments.first(where: { $0.hasPrefix("-essaiListe=") }).flatMap({ URL(string: String($0.dropFirst(12))) }) {
+            Task {
+                do {
+                    try await add(name: "Deuxième", kind: .m3u, secret: SourceSecret(url: address), epgURL: nil)
+                    NSLog("%@", "ESSAI LISTE ajoutée, \(sources.count) listes, \(channels.count) chaînes")
+                } catch {
+                    NSLog("%@", "ESSAI LISTE refusée, \(sources.count) listes : \(error.localizedDescription)")
+                }
+            }
+        }
         // `-essaiTelechargement=http://…` télécharge pour de vrai, puis lit le fichier reçu.
         if let address = arguments.first(where: { $0.hasPrefix("-essaiTelechargement=") }).flatMap({ URL(string: String($0.dropFirst(21))) }) {
             let item = DownloadItem(movie: Movie(id: "essai", sourceID: source.id, title: "Essai", group: "", locator: .direct(address)))

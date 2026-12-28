@@ -7,106 +7,112 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		43BBA6A721E6E9131EBF0A6B /* GestesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10D085E47A85F8E4CF762D0B /* GestesTests.swift */; };
-		4A4DD423D6B61C29E45F0927 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 23D1EECCB9D554EE622B1F26 /* Assets.xcassets */; };
-		59049700049632663D7D6537 /* ZaplineApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31D421E2D114578C2F243EB3 /* ZaplineApp.swift */; };
-		5AC6FECE0AB4BFE0C4E56AA1 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = BDEEDEFC2F23773A8045B9BE /* PrivacyInfo.xcprivacy */; };
-		B7707C3447646178341FB562 /* ZapUI in Frameworks */ = {isa = PBXBuildFile; productRef = 2836D6FC4A10B04EEB10846E /* ZapUI */; };
+		0064B5DABAE23BE96C9BB70A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D95BE8CB046298780D73145B /* Assets.xcassets */; };
+		2F000065D9A3D49C31F88B33 /* GestesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5F417576662D6B519A80D86 /* GestesTests.swift */; };
+		510783A2A864E6D3567A66E3 /* PremiumTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35EBE527CA6CA4C91DB167F9 /* PremiumTests.swift */; };
+		75C0A1DC4AF580976BA40B54 /* ZapUI in Frameworks */ = {isa = PBXBuildFile; productRef = 06DE97E290A79B65614D9A1C /* ZapUI */; };
+		99FF2EB1F341F5C5F3192C4B /* ZaplineApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4FD4EC530C6CD864DFEF40B /* ZaplineApp.swift */; };
+		D6941B38F983E64267B95748 /* Zapelio.storekit in Resources */ = {isa = PBXBuildFile; fileRef = 5AB4B65476FBCA5A9B0AF029 /* Zapelio.storekit */; };
+		FE6C0FA01C2581B59FEC349D /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = BB9779AB515D4A5F7DDF0A54 /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		9FC7BEFFCB9E255221DB7184 /* PBXContainerItemProxy */ = {
+		CE7FF6EF75FBCBE22EE775F1 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
-			containerPortal = 7E52D2CEC0141F031A981C13 /* Project object */;
+			containerPortal = 2732D003FAB6456498377237 /* Project object */;
 			proxyType = 1;
-			remoteGlobalIDString = 1AEDACF6D078F6882CBB49B6;
+			remoteGlobalIDString = 45C1AC544077E88B132775A1;
 			remoteInfo = Zapline;
 		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		0464A3C2BCC221A651AC13CB /* Mac.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = Mac.entitlements; sourceTree = "<group>"; };
-		10D085E47A85F8E4CF762D0B /* GestesTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = GestesTests.swift; sourceTree = "<group>"; };
-		23D1EECCB9D554EE622B1F26 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		2A74A513034DBC6FFCB4ECB4 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		31D421E2D114578C2F243EB3 /* ZaplineApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ZaplineApp.swift; sourceTree = "<group>"; };
-		59483804D1E476131CE4E552 /* ZaplineUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ZaplineUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		7519D2E52C11B050DDC8C253 /* Zapline.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Zapline.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		A718017F6157DEA2BE49B782 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
-		BDEEDEFC2F23773A8045B9BE /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		35EBE527CA6CA4C91DB167F9 /* PremiumTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PremiumTests.swift; sourceTree = "<group>"; };
+		5AB4B65476FBCA5A9B0AF029 /* Zapelio.storekit */ = {isa = PBXFileReference; includeInIndex = 1; path = Zapelio.storekit; sourceTree = "<group>"; };
+		7A69B301FC85445B0D867F54 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		7C3362A62C22AA9342D4DE50 /* Zapline.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Zapline.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A4FD4EC530C6CD864DFEF40B /* ZaplineApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ZaplineApp.swift; sourceTree = "<group>"; };
+		A54E0C60E3A1B008988E2399 /* Mac.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = Mac.entitlements; sourceTree = "<group>"; };
+		B2D37EEDDE793A978085A625 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		BB9779AB515D4A5F7DDF0A54 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		D067798410B3BD096C571849 /* ZaplineUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ZaplineUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		D5F417576662D6B519A80D86 /* GestesTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = GestesTests.swift; sourceTree = "<group>"; };
+		D95BE8CB046298780D73145B /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		5B1F3DC86C5CAAA54559A630 /* Frameworks */ = {
+		40D5DDD6EC82D38D6D44BA1B /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		60CEAA4C7654C004D156DA5B /* Frameworks */ = {
+		C9D5813857544FAD0727389B /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				B7707C3447646178341FB562 /* ZapUI in Frameworks */,
+				75C0A1DC4AF580976BA40B54 /* ZapUI in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		0DD4D8D6633246B7D43657A7 /* Frameworks */ = {
+		2429D1601856B0FA0F9629DE /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
-				B13F051EB9F88639DA633C75 /* iOS */,
+				3AF3D52DC6F3C3BD440988BB /* iOS */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
 		};
-		7897ED98A47195795FF2E47C /* App */ = {
+		39EC3834EDBD0BCEDD0737F4 = {
 			isa = PBXGroup;
 			children = (
-				31D421E2D114578C2F243EB3 /* ZaplineApp.swift */,
-				23D1EECCB9D554EE622B1F26 /* Assets.xcassets */,
-				BDEEDEFC2F23773A8045B9BE /* PrivacyInfo.xcprivacy */,
-				2A74A513034DBC6FFCB4ECB4 /* Info.plist */,
-				0464A3C2BCC221A651AC13CB /* Mac.entitlements */,
+				8F44AF78E640320D643821FF /* Products */,
+				2429D1601856B0FA0F9629DE /* Frameworks */,
+				599651C23439ABBD9C899B8E /* App */,
+				F9624C6B5BB07D36A0D1B5EA /* ZaplineUITests */,
+			);
+			sourceTree = "<group>";
+		};
+		3AF3D52DC6F3C3BD440988BB /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				B2D37EEDDE793A978085A625 /* Foundation.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
+		599651C23439ABBD9C899B8E /* App */ = {
+			isa = PBXGroup;
+			children = (
+				A4FD4EC530C6CD864DFEF40B /* ZaplineApp.swift */,
+				D95BE8CB046298780D73145B /* Assets.xcassets */,
+				BB9779AB515D4A5F7DDF0A54 /* PrivacyInfo.xcprivacy */,
+				7A69B301FC85445B0D867F54 /* Info.plist */,
+				A54E0C60E3A1B008988E2399 /* Mac.entitlements */,
 			);
 			name = App;
 			path = App;
 			sourceTree = "<group>";
 		};
-		9C261DA04ED4C16200AD83DC = {
+		8F44AF78E640320D643821FF /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				C5FFD5164ED7C437D4435BF0 /* Products */,
-				0DD4D8D6633246B7D43657A7 /* Frameworks */,
-				7897ED98A47195795FF2E47C /* App */,
-				F8EBB0AA4473E7DF18338783 /* ZaplineUITests */,
-			);
-			sourceTree = "<group>";
-		};
-		B13F051EB9F88639DA633C75 /* iOS */ = {
-			isa = PBXGroup;
-			children = (
-				A718017F6157DEA2BE49B782 /* Foundation.framework */,
-			);
-			name = iOS;
-			sourceTree = "<group>";
-		};
-		C5FFD5164ED7C437D4435BF0 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-				7519D2E52C11B050DDC8C253 /* Zapline.app */,
-				59483804D1E476131CE4E552 /* ZaplineUITests.xctest */,
+				7C3362A62C22AA9342D4DE50 /* Zapline.app */,
+				D067798410B3BD096C571849 /* ZaplineUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
 		};
-		F8EBB0AA4473E7DF18338783 /* ZaplineUITests */ = {
+		F9624C6B5BB07D36A0D1B5EA /* ZaplineUITests */ = {
 			isa = PBXGroup;
 			children = (
-				10D085E47A85F8E4CF762D0B /* GestesTests.swift */,
+				D5F417576662D6B519A80D86 /* GestesTests.swift */,
+				35EBE527CA6CA4C91DB167F9 /* PremiumTests.swift */,
+				5AB4B65476FBCA5A9B0AF029 /* Zapelio.storekit */,
 			);
 			name = ZaplineUITests;
 			path = Tests/ZaplineUITests;
@@ -115,13 +121,13 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		1AEDACF6D078F6882CBB49B6 /* Zapline */ = {
+		45C1AC544077E88B132775A1 /* Zapline */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = EC004C56B40ECE850C8AA881 /* Build configuration list for PBXNativeTarget "Zapline" */;
+			buildConfigurationList = 48BED4BC860CE0DD5A99337A /* Build configuration list for PBXNativeTarget "Zapline" */;
 			buildPhases = (
-				4CAA992BE9CE72400A304383 /* Sources */,
-				60CEAA4C7654C004D156DA5B /* Frameworks */,
-				408B264D8EA36683008DDE08 /* Resources */,
+				BE08FBF9F36B9A6239C3B1B3 /* Sources */,
+				C9D5813857544FAD0727389B /* Frameworks */,
+				7340BFB67887A33F723BA9A0 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -129,40 +135,40 @@
 			);
 			name = Zapline;
 			packageProductDependencies = (
-				2836D6FC4A10B04EEB10846E /* ZapUI */,
+				06DE97E290A79B65614D9A1C /* ZapUI */,
 			);
 			productName = Zapline;
-			productReference = 7519D2E52C11B050DDC8C253 /* Zapline.app */;
+			productReference = 7C3362A62C22AA9342D4DE50 /* Zapline.app */;
 			productType = "com.apple.product-type.application";
 		};
-		9E213B4F52BE1424A4AD79E9 /* ZaplineUITests */ = {
+		70510A319C04159464D5DED4 /* ZaplineUITests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 0C26AEA63389EE43A457F02D /* Build configuration list for PBXNativeTarget "ZaplineUITests" */;
+			buildConfigurationList = F9C70EFB7E0C0F12888F8FDD /* Build configuration list for PBXNativeTarget "ZaplineUITests" */;
 			buildPhases = (
-				CDAA0E15AD23EFA3AA6D8153 /* Sources */,
-				5B1F3DC86C5CAAA54559A630 /* Frameworks */,
-				C8367E84E2F42D31F6615679 /* Resources */,
+				F904F8910A6D2674270BAE00 /* Sources */,
+				40D5DDD6EC82D38D6D44BA1B /* Frameworks */,
+				F473404CF63139DBD53F9299 /* Resources */,
 			);
 			buildRules = (
 			);
 			dependencies = (
-				5718F73677CDE0102E70EE29 /* PBXTargetDependency */,
+				394CE8E26B3D54FB45B99470 /* PBXTargetDependency */,
 			);
 			name = ZaplineUITests;
 			productName = ZaplineUITests;
-			productReference = 59483804D1E476131CE4E552 /* ZaplineUITests.xctest */;
+			productReference = D067798410B3BD096C571849 /* ZaplineUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
-		7E52D2CEC0141F031A981C13 /* Project object */ = {
+		2732D003FAB6456498377237 /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
 				LastSwiftUpdateCheck = 1600;
 				LastUpgradeCheck = 1600;
 			};
-			buildConfigurationList = DDB08E37E785E683047E5408 /* Build configuration list for PBXProject "Zapline" */;
+			buildConfigurationList = A9CB6E97F696AB5A0BF68DF0 /* Build configuration list for PBXProject "Zapline" */;
 			compatibilityVersion = "Xcode 3.2";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
@@ -170,124 +176,73 @@
 				en,
 				Base,
 			);
-			mainGroup = 9C261DA04ED4C16200AD83DC;
+			mainGroup = 39EC3834EDBD0BCEDD0737F4;
 			minimizedProjectReferenceProxies = 0;
 			packageReferences = (
-				32ADAA31BB57C083F8C48333 /* XCLocalSwiftPackageReference "." */,
+				8163E60615CA0F8D2DB58071 /* XCLocalSwiftPackageReference "." */,
 			);
 			preferredProjectObjectVersion = 100;
-			productRefGroup = C5FFD5164ED7C437D4435BF0 /* Products */;
+			productRefGroup = 8F44AF78E640320D643821FF /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				1AEDACF6D078F6882CBB49B6 /* Zapline */,
-				9E213B4F52BE1424A4AD79E9 /* ZaplineUITests */,
+				45C1AC544077E88B132775A1 /* Zapline */,
+				70510A319C04159464D5DED4 /* ZaplineUITests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		408B264D8EA36683008DDE08 /* Resources */ = {
+		7340BFB67887A33F723BA9A0 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				4A4DD423D6B61C29E45F0927 /* Assets.xcassets in Resources */,
-				5AC6FECE0AB4BFE0C4E56AA1 /* PrivacyInfo.xcprivacy in Resources */,
+				0064B5DABAE23BE96C9BB70A /* Assets.xcassets in Resources */,
+				FE6C0FA01C2581B59FEC349D /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		C8367E84E2F42D31F6615679 /* Resources */ = {
+		F473404CF63139DBD53F9299 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D6941B38F983E64267B95748 /* Zapelio.storekit in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		4CAA992BE9CE72400A304383 /* Sources */ = {
+		BE08FBF9F36B9A6239C3B1B3 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				59049700049632663D7D6537 /* ZaplineApp.swift in Sources */,
+				99FF2EB1F341F5C5F3192C4B /* ZaplineApp.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		CDAA0E15AD23EFA3AA6D8153 /* Sources */ = {
+		F904F8910A6D2674270BAE00 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				43BBA6A721E6E9131EBF0A6B /* GestesTests.swift in Sources */,
+				2F000065D9A3D49C31F88B33 /* GestesTests.swift in Sources */,
+				510783A2A864E6D3567A66E3 /* PremiumTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		5718F73677CDE0102E70EE29 /* PBXTargetDependency */ = {
+		394CE8E26B3D54FB45B99470 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			name = Zapline;
-			target = 1AEDACF6D078F6882CBB49B6 /* Zapline */;
-			targetProxy = 9FC7BEFFCB9E255221DB7184 /* PBXContainerItemProxy */;
+			target = 45C1AC544077E88B132775A1 /* Zapline */;
+			targetProxy = CE7FF6EF75FBCBE22EE775F1 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
-		07EE504D22C5FAA03F234C15 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CLANG_ENABLE_OBJC_WEAK = NO;
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = App/Mac.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = App/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../Frameworks";
-				MACOSX_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 0.4.7;
-				PRODUCT_BUNDLE_IDENTIFIER = fr.zapline.app;
-				PRODUCT_NAME = Zapelio;
-				SDKROOT = auto;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
-				SUPPORTS_MACCATALYST = NO;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				VALIDATE_PRODUCT = YES;
-			};
-			name = Release;
-		};
-		4AA524CA4301396C28CEEC99 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CLANG_ENABLE_OBJC_WEAK = NO;
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = App/Mac.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = App/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../Frameworks";
-				MACOSX_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 0.4.7;
-				PRODUCT_BUNDLE_IDENTIFIER = fr.zapline.app;
-				PRODUCT_NAME = Zapelio;
-				SDKROOT = auto;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
-				SUPPORTS_MACCATALYST = NO;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-			};
-			name = Debug;
-		};
-		7C476826D77F98B0E07D48AF /* Release */ = {
+		1D5D72798A0538928DA102AA /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -341,23 +296,7 @@
 			};
 			name = Release;
 		};
-		9AC77582B14460403B553FBF /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CLANG_ENABLE_OBJC_WEAK = NO;
-				CODE_SIGN_STYLE = Automatic;
-				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				PRODUCT_BUNDLE_IDENTIFIER = fr.zapline.app.essais;
-				SDKROOT = iphoneos;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_TARGET_NAME = Zapline;
-				VALIDATE_PRODUCT = YES;
-			};
-			name = Release;
-		};
-		C2AA91DEEE3F8BA7A2814BF3 /* Debug */ = {
+		3D054668727BB5A592971EA1 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CLANG_ENABLE_OBJC_WEAK = NO;
@@ -372,7 +311,60 @@
 			};
 			name = Debug;
 		};
-		EFBCA447CE6C3CD4FACB0DE2 /* Debug */ = {
+		5C093231819BC64FA58C5043 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = App/Mac.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = App/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 0.5.0;
+				PRODUCT_BUNDLE_IDENTIFIER = fr.zapline.app;
+				PRODUCT_NAME = Zapelio;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		B824FD2F86789EBEC24F5C57 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = App/Mac.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = App/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 0.5.0;
+				PRODUCT_BUNDLE_IDENTIFIER = fr.zapline.app;
+				PRODUCT_NAME = Zapelio;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		F1428CBE450BA14FF73B53E8 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -433,32 +425,48 @@
 			};
 			name = Debug;
 		};
+		F94A5C345F37389EEB6B9C5B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				PRODUCT_BUNDLE_IDENTIFIER = fr.zapline.app.essais;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Zapline;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		0C26AEA63389EE43A457F02D /* Build configuration list for PBXNativeTarget "ZaplineUITests" */ = {
+		48BED4BC860CE0DD5A99337A /* Build configuration list for PBXNativeTarget "Zapline" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				9AC77582B14460403B553FBF /* Release */,
-				C2AA91DEEE3F8BA7A2814BF3 /* Debug */,
+				5C093231819BC64FA58C5043 /* Release */,
+				B824FD2F86789EBEC24F5C57 /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		DDB08E37E785E683047E5408 /* Build configuration list for PBXProject "Zapline" */ = {
+		A9CB6E97F696AB5A0BF68DF0 /* Build configuration list for PBXProject "Zapline" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				EFBCA447CE6C3CD4FACB0DE2 /* Debug */,
-				7C476826D77F98B0E07D48AF /* Release */,
+				F1428CBE450BA14FF73B53E8 /* Debug */,
+				1D5D72798A0538928DA102AA /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		EC004C56B40ECE850C8AA881 /* Build configuration list for PBXNativeTarget "Zapline" */ = {
+		F9C70EFB7E0C0F12888F8FDD /* Build configuration list for PBXNativeTarget "ZaplineUITests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				07EE504D22C5FAA03F234C15 /* Release */,
-				4AA524CA4301396C28CEEC99 /* Debug */,
+				F94A5C345F37389EEB6B9C5B /* Release */,
+				3D054668727BB5A592971EA1 /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -466,18 +474,18 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		32ADAA31BB57C083F8C48333 /* XCLocalSwiftPackageReference "." */ = {
+		8163E60615CA0F8D2DB58071 /* XCLocalSwiftPackageReference "." */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = .;
 		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		2836D6FC4A10B04EEB10846E /* ZapUI */ = {
+		06DE97E290A79B65614D9A1C /* ZapUI */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = ZapUI;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
-	rootObject = 7E52D2CEC0141F031A981C13 /* Project object */;
+	rootObject = 2732D003FAB6456498377237 /* Project object */;
 }

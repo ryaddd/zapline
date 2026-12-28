@@ -66,6 +66,7 @@ public struct RootView: View {
         .environmentObject(downloads)
         .preferredColorScheme(.dark)
         .tint(Theme.accent)
+        .task { await Premium.shared.start() }
         .task { await model.start() }
         #if DEBUG && os(iOS)
         .task {

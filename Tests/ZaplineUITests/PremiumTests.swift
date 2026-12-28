@@ -1,0 +1,104 @@
+import StoreKitTest
+import XCTest
+
+/// Gratuit et payant, sur iPhone et iPad simulés. Les achats passent par la boutique simulée d'Apple.
+/// `python3 -m http.server 8765` doit servir `Tests/Media`.
+final class PremiumTests: XCTestCase {
+    private var app = XCUIApplication()
+
+    override func setUp() {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    private func launch(_ arguments: String...) {
+        app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-demo"] + arguments
+        app.launch()
+    }
+
+    private func photo(_ name: String) {
+        let device = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+        let image = XCUIScreen.main.screenshot().image
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let data = UIGraphicsImageRenderer(size: image.size, format: format).jpegData(withCompressionQuality: 0.6) { _ in image.draw(at: .zero) }
+        print("CAPTURE:\(device)-\(name):\(data.base64EncodedString())")
+    }
+
+    private func tap(_ label: String) {
+        let button = app.buttons[label].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 20), "« \(label) » est absent")
+        button.tap()
+    }
+
+    private func openFirstMovie() {
+        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Marée haute")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        card.tap()
+    }
+
+    private func addSecondSource() {
+        let address = app.textFields["Lien de la playlist"]
+        XCTAssertTrue(address.waitForExistence(timeout: 10), "Le formulaire d'ajout ne s'ouvre pas")
+        address.tap()
+        address.typeText("http://127.0.0.1:8765/liste.m3u")
+        tap("Ajouter")
+        XCTAssertTrue(app.buttons["Supprimer 127.0.0.1"].waitForExistence(timeout: 20), "La deuxième liste n'est pas ajoutée")
+        XCTAssertTrue(app.buttons["Supprimer Démo"].exists, "La première liste a disparu")
+    }
+
+    func testGratuitDeuxiemeListeRefusee() {
+        launch("-ecran=Réglages")
+        tap("Ajouter une source")
+        XCTAssertTrue(app.staticTexts["Zapelio Premium"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Restaurer mon achat"].waitForExistence(timeout: 20))
+        XCTAssertFalse(app.textFields["Lien de la playlist"].exists)
+    }
+
+    func testGratuitTelechargementRefuse() {
+        launch("-ecran=Films")
+        openFirstMovie()
+        tap("Télécharger")
+        XCTAssertTrue(app.buttons["Restaurer mon achat"].waitForExistence(timeout: 20))
+        tap("Fermer")
+        XCTAssertTrue(app.buttons["Télécharger"].waitForExistence(timeout: 5), "Le téléchargement est parti sans Premium")
+    }
+
+    func testPremiumPlusieursListes() {
+        launch("-ecran=Réglages", "-demoPremium")
+        XCTAssertTrue(app.staticTexts["Premium est actif"].waitForExistence(timeout: 20))
+        tap("Ajouter une source")
+        addSecondSource()
+        photo("deux-listes")
+    }
+
+    func testPremiumTelechargement() {
+        launch("-ecran=Films", "-demoPremium")
+        openFirstMovie()
+        tap("Télécharger")
+        XCTAssertFalse(app.buttons["Restaurer mon achat"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Télécharger"].exists, "Le téléchargement n'est pas parti")
+        photo("telechargement")
+    }
+
+    /// Du refus à la deuxième liste, en achetant pour de faux ; puis l'achat est retrouvé au lancement suivant.
+    func testAchatDebloqueTout() throws {
+        let store = try SKTestSession(configurationFileNamed: "Zapelio")
+        store.resetToDefaultState()
+        store.clearTransactions()
+        store.disableDialogs = true
+        launch("-ecran=Réglages")
+        tap("Ajouter une source")
+        let buy = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Débloquer pour")).firstMatch
+        XCTAssertTrue(buy.waitForExistence(timeout: 30), "Le prix ne s'affiche pas")
+        photo("offre")
+        buy.tap()
+        addSecondSource()
+        launch("-ecran=Réglages")
+        XCTAssertTrue(app.staticTexts["Premium est actif"].waitForExistence(timeout: 20), "L'achat est oublié au redémarrage")
+        // Remboursé : on revient à la version gratuite.
+        for transaction in store.allTransactions() { try store.refundTransaction(identifier: transaction.identifier) }
+        XCTAssertTrue(app.buttons["Découvrir Premium"].waitForExistence(timeout: 20), "Premium reste actif après un remboursement")
+    }
+}
