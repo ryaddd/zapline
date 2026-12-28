@@ -12,6 +12,9 @@ public final class DownloadManager: NSObject, ObservableObject {
         var received: Int64
         /// Négatif ou nul si le serveur n'annonce pas la taille.
         var total: Int64
+        /// Secondes avant la fin, une fois la vitesse connue.
+        var remaining: TimeInterval?
+        var bytesPerSecond: Double?
         var fraction: Double? { total > 0 ? Double(received) / Double(total) : nil }
     }
 
@@ -25,6 +28,7 @@ public final class DownloadManager: NSObject, ObservableObject {
     private let store: DiskStore
     private var task: URLSessionDownloadTask?
     private var lastUpdate = Date.distantPast
+    private var rate = TransferRate()
     private lazy var session: URLSession = {
         #if os(iOS)
         // Continue quand l'app passe en arrière-plan.
@@ -153,6 +157,7 @@ public final class DownloadManager: NSObject, ObservableObject {
         new.taskDescription = item.id
         task = new
         progress = nil
+        rate = TransferRate()
         queue.set(item.id, .running)
         new.resume()
     }
@@ -168,7 +173,8 @@ public final class DownloadManager: NSObject, ObservableObject {
             return
         }
         lastUpdate = Date()
-        progress = Progress(received: written, total: total)
+        rate.add(written)
+        progress = Progress(received: written, total: total, remaining: rate.remaining(total: total), bytesPerSecond: rate.bytesPerSecond)
     }
 
     private var freeSpace: Int64? {
@@ -236,7 +242,7 @@ public final class DownloadManager: NSObject, ObservableObject {
     }
 
     #if DEBUG
-    func loadDemo(_ demo: DownloadQueue) { queue = demo; progress = Progress(received: 412_000_000, total: 980_000_000) }
+    func loadDemo(_ demo: DownloadQueue) { queue = demo; progress = Progress(received: 412_000_000, total: 980_000_000, remaining: 170) }
     #endif
 }
 

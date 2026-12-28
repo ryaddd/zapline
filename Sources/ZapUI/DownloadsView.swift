@@ -97,7 +97,11 @@ struct DownloadsView: View {
         case .done: return item.bytes.fileSize
         case .running:
             guard let progress = downloads.progress else { return "Connexion…" }
-            return progress.total > 0 ? "\(progress.received.fileSize) sur \(progress.total.fileSize)" : progress.received.fileSize
+            guard progress.total > 0 else {
+                // Le serveur n'annonce pas la taille : pas de temps restant possible, on montre la vitesse.
+                return progress.received.fileSize + (progress.bytesPerSecond.map { " · \(Int64($0).fileSize)/s" } ?? "")
+            }
+            return "\(progress.received.fileSize) sur \(progress.total.fileSize)" + (progress.remaining.map { " · " + TransferRate.label($0) } ?? "")
         }
     }
 }
