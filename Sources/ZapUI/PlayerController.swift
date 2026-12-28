@@ -77,6 +77,8 @@ final class PlayerController: ObservableObject {
     func open(_ item: PlayItem) {
         saveProgress()
         stopRecording()
+        // Un lecteur VLC arrivé au bout ne repart pas toujours : on en prend un neuf.
+        if phase == .ended { shutEngine() }
         self.item = item
         retries = 0
         clock.duration = 0
@@ -177,6 +179,7 @@ final class PlayerController: ObservableObject {
 
     func retry() {
         guard let item else { return }
+        if phase == .ended { shutEngine() }
         retries = 0
         attempts = Self.plan(item.urls)
         next()
@@ -186,11 +189,13 @@ final class PlayerController: ObservableObject {
         ticker?.cancel()
         ticker = Task { [weak self] in
             var seconds = 0
+            var stillness = 0
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 guard let self, let engine = self.engine else { return }
                 // VLC ne signale pas toujours la fin du chargement : si la position avance, c'est que ça joue.
-                let advance = engine.position - self.clock.position
+                let before = self.clock.position
+                let advance = engine.position - before
                 if self.phase == .loading, advance > 0.2, advance < 3 { self.handle(.playing) }
                 // Avant de jouer, un moteur neuf annonce zéro : on garde la position de départ.
                 if engine.position > 0 || self.clock.position < 1 { self.clock.position = engine.position }
@@ -198,6 +203,10 @@ final class PlayerController: ObservableObject {
                 // VLC ignore le volume tant que le son n'a pas démarré : on le lui redonne.
                 if abs(engine.volume - self.volume) > 0.02 { engine.volume = self.volume }
                 self.clock.duration = engine.duration
+                // Ni toujours la fin : une vidéo arrêtée sur ses dernières secondes est finie.
+                stillness = self.clock.position == before ? stillness + 1 : 0
+                if stillness >= 3, self.item?.isLive == false, self.phase == .playing || self.phase == .loading,
+                   self.clock.duration > 10, self.clock.position >= self.clock.duration - 3 { self.handle(.ended) }
                 seconds += 1
                 if seconds % 60 == 0 { self.retries = 0 }
                 if seconds % 10 == 0 { self.saveProgress() }

@@ -175,7 +175,7 @@ jobs:
             pid=$!; sleep 34
             for i in 1 2 3; do screencapture -x "captures/mac-suite$f-$i.png" || true; sleep 1; done
             sleep 14; kill $pid; wait $pid || true
-            grep "ESSAI SUITE" suite.log
+            grep -E "ESSAI (SUITE|ETAT)" suite.log | uniq | tail -40
             grep -qE "ESSAI SUITE [1-9][0-9]* Retour playing" suite.log
           done
           # Lire une vidéo ne doit pas passer pour une présence au clavier, mais doit garder l'écran allumé.

@@ -7,7 +7,9 @@ final class GestesTests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
     }
 
-    private func launch(_ arguments: String...) -> XCUIApplication {
+    private func launch(_ arguments: String...) -> XCUIApplication { launch(arguments) }
+
+    private func launch(_ arguments: [String]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-demo"] + arguments
         app.launch()
@@ -90,16 +92,24 @@ final class GestesTests: XCTestCase {
     }
 
     /// L'épisode de démonstration dure 30 secondes.
-    func testEpisodeSuivantToutSeul() {
-        let app = launch("-demoEpisode", "-demoCommandes")
+    func testEpisodeSuivantToutSeul() { suivant() }
+
+    func testEpisodeSuivantToutSeulAvecVLC() { suivant("-demoSousTitres") }
+
+    private func suivant(_ extra: String...) {
+        let app = launch(["-demoEpisode", "-demoCommandes"] + extra)
         let title = app.staticTexts["La traversée"]
         XCTAssertTrue(title.waitForExistence(timeout: 20))
         XCTAssertTrue(button("Lire maintenant", in: app).waitForExistence(timeout: 60), "Rien n'est proposé à la fin")
-        photo("geste-suite")
+        photo(extra.isEmpty ? "geste-suite" : "geste-suite-vlc")
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: title)
         XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 15), .completed, "L'épisode suivant n'est pas parti")
         XCTAssertTrue(app.staticTexts["Retour"].waitForExistence(timeout: 5))
         XCTAssertFalse(button("Épisode suivant", in: app).isEnabled)
+        // L'épisode lancé tout seul doit vraiment avancer.
+        let position = app.staticTexts["position"]
+        let started = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label >= '0:03' AND label < '0:30'"), object: position)
+        XCTAssertEqual(XCTWaiter.wait(for: [started], timeout: 20), .completed, "L'épisode suivant ne démarre pas")
     }
 
     func testAnnulerEpisodeSuivant() {

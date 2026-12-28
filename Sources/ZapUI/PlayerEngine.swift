@@ -260,11 +260,13 @@ final class AppleEngine: PlaybackEngine {
 
 /// VLC prévient depuis ses propres fils : ce relais ramène tout sur le fil principal.
 private final class VLCRelay: NSObject, VLCMediaPlayerDelegate {
-    var onStateChange: (@MainActor () -> Void)?
+    var onStateChange: (@MainActor (VLCMediaPlayerState) -> Void)?
 
     func mediaPlayerStateChanged(_ aNotification: Notification) {
+        // L'état se lit tout de suite : à la fin d'une vidéo, VLC passe aussitôt de « terminé » à « arrêté ».
+        guard let state = (aNotification.object as? VLCMediaPlayer)?.state else { return }
         let handler = onStateChange
-        Task { @MainActor in handler?() }
+        Task { @MainActor in handler?(state) }
     }
 }
 
@@ -322,12 +324,17 @@ final class VLCEngine: PlaybackEngine {
         #endif
         player.drawable = surface
         player.delegate = relay
-        relay.onStateChange = { [weak self] in self?.stateChanged() }
+        relay.onStateChange = { [weak self] in self?.stateChanged($0) }
     }
 
-    private func stateChanged() {
+    private func stateChanged(_ state: VLCMediaPlayerState) {
         guard loaded else { return }
-        switch player.state {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-essaiSuite") {
+            NSLog("%@", "ESSAI ETAT \(state.rawValue) \(player.state.rawValue) \(Int(position)) \(Int(duration))")
+        }
+        #endif
+        switch state {
         case .playing:
             onEvent?(.playing)
         case .paused: onEvent?(.paused)
