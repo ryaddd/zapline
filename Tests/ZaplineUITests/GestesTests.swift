@@ -86,6 +86,8 @@ final class GestesTests: XCTestCase {
         let seconds = Int(position.label.split(separator: ":").last ?? "") ?? 0
         photo("geste-sous-titres")
         XCTAssertGreaterThanOrEqual(seconds, 8, "La lecture est repartie de zéro")
+        // Sur un simulateur lent, la vidéo de 30 secondes est déjà finie : l'épisode suivant part, à zéro.
+        guard seconds < 20 else { return }
         sleep(4)
         let later = Int(position.label.split(separator: ":").last ?? "") ?? 0
         XCTAssertGreaterThanOrEqual(later, 8, "La lecture est repartie de zéro")
