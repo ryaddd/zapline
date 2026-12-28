@@ -25,7 +25,7 @@ jobs:
 
   iphone:
     needs: moteur
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
@@ -33,6 +33,8 @@ jobs:
         with:
           path: paquets
           key: vlc-${{ hashFiles('Package.swift') }}
+      - name: Choisir Xcode 26
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)"
       - name: Compiler pour le simulateur
         run: xcodebuild build-for-testing -project Zapline.xcodeproj -scheme Zapline -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build -clonedSourcePackagesDirPath paquets ARCHS=arm64 CODE_SIGN_IDENTITY=- -quiet
       - name: Démarrer l'iPhone simulé
@@ -114,7 +116,7 @@ jobs:
     # sur les simulateurs récents (26.5) : on prend une version d'iOS où elle marche encore.
     # iPhone et iPad sur la même machine : elles se font attendre.
     needs: moteur
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
