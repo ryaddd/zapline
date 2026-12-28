@@ -166,7 +166,7 @@ struct PremiumView: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    Text("Un seul paiement, sans abonnement.").font(.footnote).foregroundStyle(Theme.secondary)
+                    Text("Accès à vie : un seul paiement, sans abonnement.").font(.subheadline.weight(.medium)).multilineTextAlignment(.center)
                 } else if !premium.isWorking {
                     Button("Réessayer") { Task { await premium.loadProduct() } }.buttonStyle(.bordered)
                 }

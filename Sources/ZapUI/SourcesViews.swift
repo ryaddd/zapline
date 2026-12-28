@@ -147,7 +147,7 @@ struct SettingsView: View {
                 if premium.isActive {
                     Label("Premium est actif", systemImage: "checkmark.seal.fill").foregroundStyle(Theme.accent)
                 } else {
-                    Text("Plusieurs listes et téléchargements, en un seul paiement.").foregroundStyle(Theme.secondary)
+                    Text("Plusieurs listes et téléchargements : un seul paiement, accès à vie.").foregroundStyle(Theme.secondary)
                     Button("Découvrir Premium") { showsPremium = true }
                 }
             }
