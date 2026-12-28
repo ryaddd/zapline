@@ -43,7 +43,7 @@ jobs:
   envoi:
     if: inputs.achat == 'non'
     # Les machines macos-26 se font attendre ; macos-15 a aussi Xcode 26.
-    runs-on: ${{ inputs.plateforme == 'macOS' && 'macos-15' || 'macos-26' }}
+    runs-on: macos-15
     timeout-minutes: 40
     env:
       TEAM_ID: 5429J4LPRP
@@ -69,7 +69,6 @@ jobs:
           path: paquets
           key: vlc-${{ hashFiles('Package.swift') }}
       - name: Choisir Xcode 26
-        if: inputs.plateforme == 'macOS'
         run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)"
       - name: Archiver, sans signature
         run: xcodebuild archive -project Zapline.xcodeproj -scheme Zapline -configuration Release -destination 'generic/platform=${{ inputs.plateforme }}' -archivePath "$RUNNER_TEMP/Zapline.xcarchive" -clonedSourcePackagesDirPath paquets DEVELOPMENT_TEAM="$TEAM_ID" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" CODE_SIGNING_ALLOWED=NO
