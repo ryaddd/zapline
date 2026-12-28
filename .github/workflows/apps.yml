@@ -80,9 +80,7 @@ jobs:
           photo lecteur -demo -demoPlayer -demoCommandes
           photo paysage -demo -demoPlayer -demoCommandes -demoPleinEcran
           photo liste -demo -demoPlayer -demoListe
-          (cd Tests/Media && python3 -m http.server 8765 >/dev/null 2>&1 &)
-          curl -s --max-time 5 --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8765/demo.mp4
-          photo hors-ligne -demo -essaiTelechargement=http://127.0.0.1:8765/demo.mp4
+          photo hors-ligne -demo "-essaiTelechargement=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/Tests/Media/demo.mp4"
           DONNEES=$(sim 60 get_app_container "$ID" fr.zapline.app data)
           # Le simulateur peut mettre plus d'une minute à livrer un téléchargement d'arrière-plan.
           for i in $(seq 90); do ls "$DONNEES/Library/Application Support/Zapline/Downloads/"*.mp4 >/dev/null 2>&1 && break; sleep 1; done
@@ -138,7 +136,9 @@ jobs:
         shell: bash
         run: |
           cp Tests/Media/demo.* build/Build/Products/Debug-iphonesimulator/Zapelio.app/
-          (cd Tests/Media && python3 -m http.server 8765 >/dev/null 2>&1 &)
+          # Le simulateur de ces machines n'atteint pas un serveur local : les fichiers viennent du dépôt, par internet.
+          export TEST_RUNNER_FICHIERS="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/Tests/Media"
+          curl -sf -o /dev/null "$TEST_RUNNER_FICHIERS/liste.m3u"
           xcrun simctl boot "$ID"
           perl -e 'alarm shift; exec @ARGV' 840 xcrun simctl bootstatus "$ID" | tail -3
           xcodebuild test-without-building -only-testing:ZaplineUITests/PremiumTests -project Zapline.xcodeproj -scheme Zapline -destination "id=$ID" -derivedDataPath build -clonedSourcePackagesDirPath paquets 2>&1 | grep -E "CAPTURE:|Test Case|error:|\\*\\* TEST"

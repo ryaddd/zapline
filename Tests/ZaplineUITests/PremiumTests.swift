@@ -2,12 +2,19 @@ import StoreKitTest
 import XCTest
 
 /// Gratuit et payant, sur iPhone et iPad simulés. Les achats passent par la boutique simulée d'Apple.
-/// `python3 -m http.server 8765` doit servir `Tests/Media`.
+/// `TEST_RUNNER_FICHIERS` donne l'adresse où trouver les fichiers de `Tests/Media`.
 final class PremiumTests: XCTestCase {
     private var app = XCUIApplication()
+    private var store: SKTestSession!
+    private let files = ProcessInfo.processInfo.environment["FICHIERS"] ?? "http://127.0.0.1:8765"
 
-    override func setUp() {
+    override func setUpWithError() throws {
         continueAfterFailure = false
+        // Chaque essai repart d'un compte qui n'a rien acheté.
+        store = try SKTestSession(configurationFileNamed: "Zapelio")
+        store.resetToDefaultState()
+        store.clearTransactions()
+        store.disableDialogs = true
         XCUIDevice.shared.orientation = .portrait
     }
 
@@ -42,9 +49,14 @@ final class PremiumTests: XCTestCase {
         let address = app.textFields["Lien de la playlist"]
         XCTAssertTrue(address.waitForExistence(timeout: 10), "Le formulaire d'ajout ne s'ouvre pas")
         address.tap()
-        address.typeText("http://127.0.0.1:8765/liste.m3u")
+        address.typeText("\(files)/liste.m3u")
         tap("Ajouter")
-        XCTAssertTrue(app.buttons["Supprimer 127.0.0.1"].waitForExistence(timeout: 20), "La deuxième liste n'est pas ajoutée")
+        let added = app.buttons["Supprimer \(URL(string: files)?.host ?? "")"].waitForExistence(timeout: 40)
+        if !added {
+            photo("liste-refusee")
+            print("error: à l'écran :", app.staticTexts.allElementsBoundByIndex.map(\.label), address.exists ? address.value ?? "" : "")
+        }
+        XCTAssertTrue(added, "La deuxième liste n'est pas ajoutée")
         XCTAssertTrue(app.buttons["Supprimer Démo"].exists, "La première liste a disparu")
     }
 
@@ -74,22 +86,23 @@ final class PremiumTests: XCTestCase {
     }
 
     func testPremiumTelechargement() {
-        launch("-ecran=Films", "-demoPremium", "-demoServeur=http://127.0.0.1:8765/demo.mp4")
+        launch("-ecran=Films", "-demoPremium", "-demoServeur=\(files)/demo.mp4")
         openFirstMovie()
         tap("Télécharger")
         XCTAssertFalse(app.buttons["Restaurer mon achat"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["Télécharger"].exists, "Le téléchargement n'est pas parti")
         // Le vrai fichier doit arriver jusqu'au bout, puis se retrouver dans « Hors ligne ».
-        XCTAssertTrue(app.buttons["Téléchargé"].waitForExistence(timeout: 120), "Le téléchargement n'arrive pas au bout")
+        let arrived = app.buttons["Téléchargé"].waitForExistence(timeout: 120)
+        if !arrived {
+            photo("telechargement-bloque")
+            print("error: à l'écran :", app.buttons.allElementsBoundByIndex.map(\.label))
+        }
+        XCTAssertTrue(arrived, "Le téléchargement n'arrive pas au bout")
         photo("telechargement")
     }
 
     /// Du refus à la deuxième liste, en achetant pour de faux ; puis l'achat est retrouvé au lancement suivant.
     func testAchatDebloqueTout() throws {
-        let store = try SKTestSession(configurationFileNamed: "Zapelio")
-        store.resetToDefaultState()
-        store.clearTransactions()
-        store.disableDialogs = true
         launch("-ecran=Réglages")
         tap("Ajouter une source")
         let buy = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Débloquer pour")).firstMatch
