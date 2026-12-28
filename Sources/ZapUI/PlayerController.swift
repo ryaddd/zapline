@@ -147,7 +147,7 @@ final class PlayerController: ObservableObject {
             engine?.isMuted = isMuted
         case .paused:
             // Une pause que personne n'a demandée, sur les dernières secondes : la vidéo est finie.
-            if !pauseWanted, item?.isLive == false, clock.duration > 10, clock.position >= clock.duration - 3 { return handle(.ended) }
+            if engine is VLCEngine, !pauseWanted, item?.isLive == false, clock.duration > 10, clock.position >= clock.duration - 3 { return handle(.ended) }
             if phase == .playing { phase = .paused }
         case .buffering:
             guard phase != .loading, phase != .ended else { return }
@@ -207,9 +207,9 @@ final class PlayerController: ObservableObject {
                 // VLC ignore le volume tant que le son n'a pas démarré : on le lui redonne.
                 if abs(engine.volume - self.volume) > 0.02 { engine.volume = self.volume }
                 self.clock.duration = engine.duration
-                // Ni toujours la fin : une vidéo arrêtée sur ses dernières secondes est finie.
+                // Ni toujours la fin (le moteur d'Apple, si) : une vidéo arrêtée sur ses dernières secondes est finie.
                 stillness = self.clock.position == before ? stillness + 1 : 0
-                if stillness >= 3, self.item?.isLive == false, self.phase == .playing || self.phase == .loading,
+                if engine is VLCEngine, stillness >= 5, self.item?.isLive == false, self.phase == .playing || self.phase == .loading,
                    self.clock.duration > 10, self.clock.position >= self.clock.duration - 3 { self.handle(.ended) }
                 seconds += 1
                 if seconds % 60 == 0 { self.retries = 0 }
