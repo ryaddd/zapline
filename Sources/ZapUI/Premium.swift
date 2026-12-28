@@ -111,7 +111,7 @@ struct PremiumView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 22) {
+                VStack(spacing: 18) {
                     Image(systemName: "play.tv.fill").font(.system(size: 52)).foregroundStyle(Theme.accent).accessibilityHidden(true)
                     VStack(spacing: 8) {
                         Text("Zapelio Premium").font(.largeTitle.bold())
@@ -127,7 +127,7 @@ struct PremiumView: View {
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
                     purchase
                 }
-                .padding(24)
+                .padding(.horizontal, 24).padding(.vertical, 10)
                 .frame(maxWidth: 520)
                 .frame(maxWidth: .infinity)
             }
