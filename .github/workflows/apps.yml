@@ -107,7 +107,7 @@ jobs:
     # Gratuit et payant, avec la boutique simulée d'Apple. Elle ne marche plus en ligne de commande
     # sur les simulateurs récents (26.5) : on prend une version d'iOS où elle marche encore.
     needs: moteur
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 55
     strategy:
       fail-fast: false
