@@ -101,7 +101,7 @@ struct DownloadsView: View {
                 // Le serveur n'annonce pas la taille : pas de temps restant possible, on montre la vitesse.
                 return progress.received.fileSize + (progress.bytesPerSecond.map { " · \(Int64($0).fileSize)/s" } ?? "")
             }
-            return "\(progress.received.fileSize) sur \(progress.total.fileSize)" + (progress.remaining.map { " · " + TransferRate.label($0) } ?? "")
+            return "\(progress.received.fileSize) sur \(progress.total.fileSize)" + (progress.remaining.map { "\n" + TransferRate.label($0) } ?? "")
         }
     }
 }
