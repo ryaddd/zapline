@@ -103,7 +103,8 @@ jobs:
     needs: moteur
     permissions:
       contents: write
-    runs-on: macos-26
+    # Les machines macos-26 se font souvent attendre ; celles-ci ont aussi Xcode 26.
+    runs-on: macos-15
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
@@ -111,6 +112,10 @@ jobs:
         with:
           path: paquets
           key: vlc-${{ hashFiles('Package.swift') }}
+      - name: Choisir Xcode 26
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)"
+          xcodebuild -version
       - name: Compiler pour Mac (Intel et Apple silicon)
         run: |
           for c in Debug Release; do
