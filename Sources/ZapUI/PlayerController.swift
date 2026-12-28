@@ -64,6 +64,7 @@ final class PlayerController: ObservableObject {
     private var ticker: Task<Void, Never>?
     private var loadingSince = Date()
     private var retries = 0
+    private var pauseWanted = false
 
     static var recordingsFolder: URL {
         #if os(macOS)
@@ -141,9 +142,12 @@ final class PlayerController: ObservableObject {
         switch event {
         case .playing:
             // VLC répète cet état en pleine lecture : inutile de tout redessiner à chaque fois.
+            pauseWanted = false
             if phase != .playing { phase = .playing }
             engine?.isMuted = isMuted
         case .paused:
+            // Une pause que personne n'a demandée, sur les dernières secondes : la vidéo est finie.
+            if !pauseWanted, item?.isLive == false, clock.duration > 10, clock.position >= clock.duration - 3 { return handle(.ended) }
             if phase == .playing { phase = .paused }
         case .buffering:
             guard phase != .loading, phase != .ended else { return }
@@ -251,7 +255,9 @@ final class PlayerController: ObservableObject {
 
     func togglePlay() {
         switch phase {
-        case .playing: engine?.pause()
+        case .playing:
+            pauseWanted = true
+            engine?.pause()
         case .ended, .failed: retry()
         default: engine?.play()
         }

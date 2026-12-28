@@ -304,7 +304,8 @@ final class VLCEngine: PlaybackEngine {
 
     /// VLC lit la taille des sous-titres à son démarrage : en changer demande un nouveau moteur.
     init(subtitleSize: SubtitleSize) {
-        let options = ["--sub-text-scale=\(subtitleSize.rawValue)"]
+        // Sur Mac, VLCKit demande une pause à la fin des vidéos : on ne saurait jamais qu'elles sont finies.
+        let options = ["--no-play-and-pause", "--sub-text-scale=\(subtitleSize.rawValue)"]
         #if os(macOS)
         #if DEBUG
         // Témoin de l'essai automatique : le lecteur d'origine, qui réveille le clavier.
