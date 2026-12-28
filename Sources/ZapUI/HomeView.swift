@@ -15,7 +15,7 @@ struct HomeView: View {
             ScrollView {
                 VStack(spacing: 28) {
                     VStack(spacing: isWide ? 20 : 16) {
-                        header(isWide: isWide)
+                        header
                         Spacer(minLength: 0)
                         logo(compact: size.height < 480)
                         if isWide { wideMenu(height: min(430, max(210, size.height * 0.54))) } else { tallMenu }
@@ -45,39 +45,18 @@ struct HomeView: View {
 
     // MARK: - Haut de page
 
-    private func header(isWide: Bool) -> some View {
-        HStack(spacing: 12) {
+    private var header: some View {
+        HStack {
             // L'iPhone affiche déjà l'heure juste au-dessus.
             #if os(macOS)
             TimelineView(.everyMinute) { Text($0.date.clock).monospacedDigit() }
             #endif
-            currentList
-            Spacer(minLength: 0)
+            Spacer()
             if let date = model.shownSources.compactMap(\.expiresAt).min() {
-                Text("\(isWide ? "Abonnement jusqu'au" : "Jusqu'au") \(date.formatted(date: .numeric, time: .omitted))").lineLimit(1).fixedSize()
+                Text("Abonnement jusqu'au \(date.formatted(date: .numeric, time: .omitted))")
             }
         }
         .font(.headline)
-    }
-
-    /// La liste affichée ; la toucher permet d'en changer.
-    private var currentList: some View {
-        let shown = model.shownSources
-        let name = shown.count == 1 ? shown[0].name : "Toutes les listes"
-        return Button { choosing = true } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "list.and.film").foregroundStyle(Theme.accent)
-                Text(name).lineLimit(1)
-                Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(Theme.secondary)
-            }
-            .padding(.horizontal, 14)
-            .frame(minHeight: 40)
-            .background(Theme.raised.opacity(0.9), in: Capsule())
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Liste affichée : \(name)")
-        .accessibilityHint("Changer de liste")
     }
 
     private func logo(compact: Bool) -> some View {

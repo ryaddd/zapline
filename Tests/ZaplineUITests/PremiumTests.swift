@@ -92,12 +92,14 @@ final class PremiumTests: XCTestCase {
         tap("Ajouter une source")
         addSecondSource()
         photo("deux-listes")
-        // Retour à l'accueil : le nom de la liste affichée permet d'en changer.
+        // Retour à l'accueil, puis choix d'une seule des deux listes.
         app.navigationBars.buttons.firstMatch.tap()
-        tap("Liste affichée : Toutes les listes")
+        tap("Changer de liste")
+        photo("changer-de-liste")
         tap("Démo")
-        XCTAssertTrue(app.buttons["Liste affichée : Démo"].waitForExistence(timeout: 10), "La liste n'a pas changé")
-        photo("liste-choisie")
+        tap("Changer de liste")
+        XCTAssertTrue(app.buttons["Démo"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Démo"].isSelected, "La liste n'a pas changé")
     }
 
     func testPremiumTelechargement() {
