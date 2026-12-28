@@ -220,7 +220,10 @@ public final class DownloadManager: NSObject, ObservableObject {
         guard item.state == .running else { return }
         #if os(iOS)
         if details.domain == NSURLErrorDomain, details.code == NSURLErrorUnknown, inForeground.insert(id).inserted {
+            #if DEBUG
+            // Jamais dans la version envoyée : l'adresse contient les identifiants.
             NSLog("%@", "Arrière-plan refusé, téléchargement dans l'app : \(details.userInfo)")
+            #endif
             queue.set(id, .waiting)
             clearTask(id)
             return advance()
