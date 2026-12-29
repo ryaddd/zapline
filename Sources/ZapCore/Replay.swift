@@ -26,6 +26,11 @@ public struct GuideSearch: Sendable {
         public let channel: Channel
         public let programme: Programme
         public var id: String { "\(channel.id)@\(programme.id)" }
+
+        public init(channel: Channel, programme: Programme) {
+            self.channel = channel
+            self.programme = programme
+        }
     }
 
     public private(set) var live: [Hit] = []
