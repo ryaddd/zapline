@@ -125,6 +125,8 @@ jobs:
           photo compte -demo -ecran=Compte
           photo guide -demo "-ecran=Guide et replay"
           photo replay -demo "-ecran=Guide et replay" -demoReplay
+          photo recherche-guide -demo "-ecran=Guide et replay" -demoRecherche=terres
+          photo chaine -demo "-ecran=Guide et replay" -demoChaine
           photo films -demo -ecran=Films
           photo categories -demo -ecran=Films -demoCategories
           photo recherche-films -demo -ecran=Films -demoRecherche=nuit
@@ -294,6 +296,7 @@ jobs:
           photo mac-telechargements -demo "-ecran=Téléchargements"
           photo mac-guide -demo "-ecran=Guide et replay"
           photo mac-replay -demo "-ecran=Guide et replay" -demoReplay
+          photo mac-chaine -demo "-ecran=Guide et replay" -demoChaine
           (cd Tests/Media && python3 -m http.server 8765 >/dev/null 2>&1 &)
           curl -s --max-time 5 --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8765/demo.mp4
           photo mac-hors-ligne -demo -essaiTelechargement=http://127.0.0.1:8765/demo.mp4
@@ -404,6 +407,7 @@ jobs:
             photo direct -ecran=Direct
             photo guide "-ecran=Guide et replay"
             photo replay "-ecran=Guide et replay" -demoReplay -demoPremium
+            photo chaine "-ecran=Guide et replay" -demoChaine -demoPremium
             photo telechargements "-ecran=Téléchargements" -demoPremium
             photo offre -ecran=Réglages -demoOffre
             xcrun simctl shutdown "$ID"
@@ -428,6 +432,7 @@ jobs:
           photo direct -ecran=Direct
           photo guide "-ecran=Guide et replay"
           photo replay "-ecran=Guide et replay" -demoReplay -demoPremium
+          photo chaine "-ecran=Guide et replay" -demoChaine -demoPremium
       - name: Images dans le journal
         if: always()
         run: |

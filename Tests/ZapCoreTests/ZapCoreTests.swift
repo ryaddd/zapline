@@ -128,11 +128,36 @@ final class ReplayTests: XCTestCase {
         // Le guide passe toujours en premier, et rien n'est inventé au-delà de ce qui est gardé, dans le futur, ou sans replay.
         let guide = Guide(programmes: ["x": [film]], idsByName: [target.name.channelKey: "x"])
         XCTAssertEqual(shown(guide, [Programme(title: "Autre", start: hour, end: now)], on: target, at: hour), [film])
+        // Un guide qui commence en cours de journée est complété par ce qui précède.
+        let before = Programme(title: "Avant", start: hour.addingTimeInterval(-3600), end: hour)
+        XCTAssertEqual(shown(guide, [before], on: target, at: hour.addingTimeInterval(-3600)), [before, film])
         XCTAssertTrue(shown(known, on: target, at: hour.addingTimeInterval(-3 * 86_400)).isEmpty)
         XCTAssertTrue(shown(known, on: target, at: now.addingTimeInterval(3600)).isEmpty)
         var plain = target
         plain.catchup = nil
         XCTAssertTrue(shown(known, on: plain, at: hour).isEmpty)
+    }
+
+    func testSearchInGuide() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        func show(_ title: String, _ from: Double, _ to: Double) -> Programme {
+            Programme(title: title, start: now.addingTimeInterval(from * 3600), end: now.addingTimeInterval(to * 3600))
+        }
+        var plain = channel("http://a.test/c", Catchup(mode: .shift, days: 1))
+        plain.catchup = nil
+        plain.epgID = "a"
+        var kept = channel("http://a.test/d", Catchup(mode: .shift, days: 1))
+        kept.epgID = "a"
+        var other = plain
+        other.epgID = "b"
+        let guide = Guide(programmes: ["a": [show("L'Été indien", -3, -2), show("Journal", -2, 1), show("Été : la suite", 1, 2), show("Été ancien", -50, -49)],
+                                       "b": [show("Été perdu", -5, -4), show("Été en direct", -1, 1)]], idsByName: [:])
+        let found = GuideSearch(SearchQuery("ete"), guide: guide, channels: [plain, kept, other], now: now)
+        XCTAssertEqual(found.past.map(\.programme.title), ["L'Été indien"])
+        XCTAssertNotNil(found.past.first?.channel.catchup)
+        XCTAssertEqual(found.live.map(\.programme.title), ["Été en direct"])
+        XCTAssertEqual(found.upcoming.map(\.programme.title), ["Été : la suite"])
+        XCTAssertTrue(GuideSearch(SearchQuery("zzz"), guide: guide, channels: [kept], now: now).isEmpty)
     }
 
     func testLiveAddresses() {
