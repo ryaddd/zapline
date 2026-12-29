@@ -30,6 +30,11 @@ final class Premium: ObservableObject {
     }
 
     private func refresh() async {
+        #if ZAP_OUVERT
+        // Zip personnel pour le Mac, compilé à la demande : jamais dans la version envoyée à Apple.
+        NSLog("%@", "Zapelio : version personnelle, Premium ouvert")
+        return isActive = true
+        #else
         #if DEBUG
         // Pour les captures et les essais automatiques. N'existe pas dans la version envoyée à Apple.
         if ProcessInfo.processInfo.arguments.contains("-demoPremium") { return isActive = true }
@@ -41,6 +46,7 @@ final class Premium: ObservableObject {
             }
         }
         isActive = owned
+        #endif
     }
 
     func loadProduct() async {

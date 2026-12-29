@@ -28,14 +28,17 @@ on:
         description: Seulement les images de la fiche App Store
         type: boolean
         default: false
+      perso:
+        description: Zip Mac personnel, Premium ouvert, chiffré avec ce certificat (base64). « effacer » retire le dernier.
+        default: ""
 permissions:
   contents: read
 concurrency:
-  group: apps-${{ github.ref }}-${{ inputs.vitrine && 'vitrine' || inputs.puce && 'puce' || inputs.fenetre && 'fenetre' || inputs.seul || 'essais' }}-${{ inputs.machine }}
+  group: apps-${{ github.ref }}-${{ inputs.vitrine && 'vitrine' || inputs.puce && 'puce' || inputs.fenetre && 'fenetre' || inputs.seul || inputs.perso && 'perso' || 'essais' }}-${{ inputs.machine }}
   cancel-in-progress: true
 jobs:
   moteur:
-    if: ${{ !inputs.vitrine }}
+    if: ${{ !inputs.vitrine && !inputs.perso }}
     # Rapide et peu coûteux : inutile d'occuper un Mac si les tests échouent.
     runs-on: ubuntu-latest
     container: swift:6.2-noble
@@ -429,3 +432,60 @@ jobs:
             sips -s format jpeg -s formatOptions 85 "$f" --out grande.jpg >/dev/null
             echo "CAPTURE:$(basename "$f" .png):$(base64 -i grande.jpg | tr -d '\n')"
           done
+
+  perso:
+    # Le dépôt est public : le zip ne sort d'ici que chiffré, et seul le demandeur a la clé.
+    if: ${{ inputs.perso && inputs.perso != 'effacer' }}
+    runs-on: ${{ inputs.machine || 'macos-15' }}
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: paquets
+          key: vlc-${{ hashFiles('Package.swift') }}
+      - name: Compiler pour Mac (Intel et Apple silicon)
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)"
+          for c in Debug Release; do
+            xcodebuild -project Zapline.xcodeproj -scheme Zapline -configuration $c -destination 'generic/platform=macOS' -derivedDataPath build -clonedSourcePackagesDirPath paquets ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" 'OTHER_SWIFT_FLAGS=$(inherited) -DZAP_OUVERT' -quiet
+            APP=build/Build/Products/$c/Zapelio.app
+            [ $c = Debug ] && cp Tests/Media/demo.* "$APP/Contents/Resources/"
+            find "$APP/Contents/Frameworks" -maxdepth 1 -name '*.framework' -exec codesign --force --sign - {} \;
+            find "$APP/Contents/MacOS" -name '*.dylib' -exec codesign --force --sign - {} \;
+            codesign --force --sign - --entitlements App/Mac.entitlements "$APP"
+            codesign --verify --deep --strict "$APP"
+          done
+          lipo -archs "$APP/Contents/MacOS/Zapelio"
+      - name: Vérifier que Premium est ouvert
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory Tests/Media >/dev/null 2>&1 &
+          build/Build/Products/Debug/Zapelio.app/Contents/MacOS/Zapelio -AppleLanguages "(fr)" -demo -ecran=Réglages -essaiListe=http://127.0.0.1:8765/liste.m3u > essai.log 2>&1 &
+          pid=$!; sleep 25; kill $pid || true
+          grep -E "ESSAI LISTE|personnelle" essai.log
+          grep -q "ESSAI LISTE ajoutée, 2 listes" essai.log
+          build/Build/Products/Release/Zapelio.app/Contents/MacOS/Zapelio > vrai.log 2>&1 &
+          pid=$!; sleep 15; kill -0 $pid; kill $pid
+          grep "personnelle" vrai.log
+      - name: Chiffrer et déposer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CERTIFICAT: ${{ inputs.perso }}
+        run: |
+          ditto -c -k --keepParent build/Build/Products/Release/Zapelio.app perso.zip
+          printf '%s' "$CERTIFICAT" | base64 -D > cert.pem
+          openssl smime -encrypt -aes256 -binary -outform DER -in perso.zip -out Zapelio.chiffre cert.pem
+          gh release delete temporaire --cleanup-tag --yes 2>/dev/null || true
+          gh release create temporaire Zapelio.chiffre --prerelease --latest=false --target "$GITHUB_SHA" --title "Fichier technique temporaire" --notes "Fichier chiffré, inutilisable sans sa clé. Il sera retiré."
+
+  effacer:
+    if: ${{ inputs.perso == 'effacer' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release delete temporaire --cleanup-tag --yes --repo "$GITHUB_REPOSITORY"
