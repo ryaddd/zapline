@@ -141,6 +141,7 @@ final class GestesTests: XCTestCase {
 /// Sortir de l'app pendant une vidéo. L'iPad simulé ouvre la petite fenêtre ; l'iPhone simulé ne la propose pas.
 final class FenetreTests: XCTestCase {
     private var app = XCUIApplication()
+    private var isPremium = true
     private var windows: Int { UIDevice.current.userInterfaceIdiom == .pad ? 1 : 0 }
 
     override func setUp() {
@@ -149,7 +150,7 @@ final class FenetreTests: XCTestCase {
     }
 
     private func open(_ arguments: String...) -> XCUIElement {
-        app.launchArguments = ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-demo", "-essaiFenetre"] + arguments
+        app.launchArguments = ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-demo", "-essaiFenetre"] + (isPremium ? ["-demoPremium"] : []) + arguments
         app.launch()
         let state = app.staticTexts["fenetre"]
         XCTAssertTrue(state.waitForExistence(timeout: 20))
@@ -207,5 +208,19 @@ final class FenetreTests: XCTestCase {
         sleep(4)
         app.activate()
         expect(state, "VLC joue 0", "La petite fenêtre s'ouvre malgré le réglage")
+    }
+
+    /// Version gratuite : pas de fenêtre en sortant, et le bouton du lecteur mène à l'offre.
+    func testGratuitSansFenetre() {
+        isPremium = false
+        let state = open("-demoEpisode", "-demoSousTitres", "-demoCommandes")
+        expect(state, "VLC joue 0", "La vidéo ne démarre pas")
+        XCUIDevice.shared.press(.home)
+        sleep(4)
+        app.activate()
+        expect(state, "VLC joue 0", "La petite fenêtre s'ouvre sans Premium")
+        app.buttons["Image dans l'image"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["La petite fenêtre fait partie de Premium."].waitForExistence(timeout: 20), "L'offre ne s'ouvre pas")
+        photo("offre")
     }
 }

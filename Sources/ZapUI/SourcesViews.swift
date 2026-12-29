@@ -140,6 +140,7 @@ struct SettingsView: View {
     @State private var removing: Source?
     @ObservedObject private var premium = Premium.shared
     @State private var showsPremium = false
+    @State private var reason: PremiumView.Reason?
     #if os(iOS)
     @AppStorage(PlayerController.windowKey) private var opensWindow = true
     #endif
@@ -150,8 +151,11 @@ struct SettingsView: View {
                 if premium.isActive {
                     Label("Premium est actif", systemImage: "checkmark.seal.fill").foregroundStyle(Theme.accent)
                 } else {
-                    Text("Plusieurs listes et téléchargements : un seul paiement, accès à vie.").foregroundStyle(Theme.secondary)
-                    Button("Découvrir Premium") { showsPremium = true }
+                    Text("Plusieurs listes, téléchargements et petite fenêtre : un seul paiement, accès à vie.").foregroundStyle(Theme.secondary)
+                    Button("Découvrir Premium") {
+                        reason = nil
+                        showsPremium = true
+                    }
                 }
             }
             SwiftUI.Section("Sources") {
@@ -174,7 +178,16 @@ struct SettingsView: View {
             }
             #if os(iOS)
             SwiftUI.Section("Lecture") {
-                Toggle("Continuer en petite fenêtre", isOn: $opensWindow)
+                if premium.isActive {
+                    Toggle("Continuer en petite fenêtre", isOn: $opensWindow)
+                } else {
+                    Button {
+                        reason = .window
+                        showsPremium = true
+                    } label: {
+                        LabeledContent("Continuer en petite fenêtre") { Label("Premium", systemImage: "lock.fill") }
+                    }
+                }
                 Text("Quand tu sors de l'app, la vidéo continue dans un coin de l'écran.")
                     .font(.footnote).foregroundStyle(Theme.secondary)
             }
@@ -194,7 +207,7 @@ struct SettingsView: View {
         .scrollContentBackground(.hidden)
         .background(Theme.background)
         .sheet(isPresented: $adding) { AddSourceGate() }
-        .sheet(isPresented: $showsPremium) { PremiumView() }
+        .sheet(isPresented: $showsPremium) { [reason] in PremiumView(reason: reason) }
         #if DEBUG
         .onAppear { if ProcessInfo.processInfo.arguments.contains("-demoOffre") { showsPremium = true } }
         #endif

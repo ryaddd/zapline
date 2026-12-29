@@ -66,9 +66,11 @@ final class PlayerController: ObservableObject {
     private var retries = 0
     private var pauseWanted = false
     #if os(iOS)
-    /// Réglage « Continuer en petite fenêtre », actif au départ.
+    /// Réservée à Premium. Réglage « Continuer en petite fenêtre », actif au départ.
     static let windowKey = "petiteFenetre"
-    static var opensWindow: Bool { UserDefaults.standard.object(forKey: windowKey) == nil || UserDefaults.standard.bool(forKey: windowKey) }
+    private static var opensWindow: Bool {
+        Premium.shared.isActive && (UserDefaults.standard.object(forKey: windowKey) == nil || UserDefaults.standard.bool(forKey: windowKey))
+    }
     private var wentOut = false
     private var observers: [NSObjectProtocol] = []
     /// Gardé d'une vidéo à l'autre, pour que la petite fenêtre reste ouverte.
@@ -138,6 +140,12 @@ final class PlayerController: ObservableObject {
         return screen
     }
 
+    /// Au départ d'une vidéo, et quand Premium est acheté ou remboursé pendant la lecture.
+    func refreshWindowAccess() {
+        (engine as? AppleEngine)?.opensWindow = Self.opensWindow
+        (engine as? VLCEngine)?.opensWindow = Self.opensWindow
+    }
+
     private func watchExits() {
         guard observers.isEmpty else { return }
         let center = NotificationCenter.default
@@ -188,8 +196,7 @@ final class PlayerController: ObservableObject {
             (engine as? AppleEngine)?.subtitleSize = subtitleSize
         }
         #if os(iOS)
-        (engine as? AppleEngine)?.opensWindow = Self.opensWindow
-        (engine as? VLCEngine)?.opensWindow = Self.opensWindow
+        refreshWindowAccess()
         (engine as? VLCEngine)?.isLive = item.isLive
         (engine as? AppleEngine)?.keepsSound = item.isLive
         #endif

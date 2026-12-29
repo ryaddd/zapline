@@ -31,13 +31,20 @@ achat ||= appel(:Post, '/v2/inAppPurchases', {
 })
 id = achat['id']
 
-if appel(:Get, "/v2/inAppPurchases/#{id}/inAppPurchaseLocalizations").empty?
+TEXTE = 'Listes, téléchargements et petite fenêtre'
+textes = appel(:Get, "/v2/inAppPurchases/#{id}/inAppPurchaseLocalizations")
+if textes.empty?
   appel(:Post, 'inAppPurchaseLocalizations', {
     data: { type: 'inAppPurchaseLocalizations',
-            attributes: { locale: 'fr-FR', name: 'Zapelio Premium', description: 'Plusieurs listes et téléchargements' },
+            attributes: { locale: 'fr-FR', name: 'Zapelio Premium', description: TEXTE },
             relationships: { inAppPurchaseV2: lien.('inAppPurchases', id) } }
   })
   puts 'Texte ajouté.'
+elsif (ancien = textes.find { |t| t['attributes']['locale'] == 'fr-FR' }) && ancien['attributes']['description'] != TEXTE
+  appel(:Patch, "inAppPurchaseLocalizations/#{ancien['id']}", {
+    data: { type: 'inAppPurchaseLocalizations', id: ancien['id'], attributes: { description: TEXTE } }
+  })
+  puts 'Texte changé.'
 end
 
 territoires = appel(:Get, 'territories?limit=200').map { |t| { type: 'territories', id: t['id'] } }

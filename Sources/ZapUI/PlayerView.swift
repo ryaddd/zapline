@@ -14,6 +14,8 @@ struct PlayerView: View {
     @State private var lastPointer: CGPoint?
     #else
     @State private var showVolume = false
+    @ObservedObject private var premium = Premium.shared
+    @State private var showsPremium = false
     #endif
     @State private var panel: Panel?
     @State private var hideTask: Task<Void, Never>?
@@ -117,6 +119,10 @@ struct PlayerView: View {
                     .background(.black.opacity(0.75), in: Capsule()).padding(.top, 60)
             }
         }
+        #if os(iOS)
+        .sheet(isPresented: $showsPremium) { PremiumView(reason: .window) }
+        .onChange(of: premium.isActive) { _ in controller.refreshWindowAccess() }
+        #endif
         #if DEBUG && os(iOS)
         .overlay(alignment: .center) {
             if ProcessInfo.processInfo.arguments.contains("-essaiFenetre") {
@@ -145,7 +151,12 @@ struct PlayerView: View {
                 }
                 Spacer()
                 if item.isLive { FavoriteButton(id: item.id) }
-                button("pip.enter", "Image dans l'image") { controller.togglePictureInPicture() }
+                button("pip.enter", "Image dans l'image") {
+                    #if os(iOS)
+                    guard premium.isActive else { return showsPremium = true }
+                    #endif
+                    controller.togglePictureInPicture()
+                }
                 #if os(iOS)
                 fullScreenButton
                 #endif
