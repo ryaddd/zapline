@@ -80,6 +80,9 @@ final class PremiumTests: XCTestCase {
     /// Le simulateur n'a pas d'app de mail : l'adresse doit alors être proposée.
     func testSignalerUnProbleme() {
         launch("-ecran=Réglages")
+        XCTAssertTrue(app.buttons["Découvrir Premium"].waitForExistence(timeout: 20))
+        // Plus bas que l'écran d'un iPhone : il faut descendre.
+        if !app.buttons["Signaler un problème"].exists { app.swipeUp() }
         tap("Signaler un problème")
         XCTAssertTrue(app.buttons["Copier l'adresse"].waitForExistence(timeout: 10), "Aucune adresse proposée")
         photo("aide")
