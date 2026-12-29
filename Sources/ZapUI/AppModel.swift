@@ -514,6 +514,16 @@ public final class AppModel: ObservableObject {
         let names = ["Info Matin", "Côte Sud", "Ciné Nuit", "Sport Plus", "Monde Doc", "Kids Club", "Musique Live", "Nos régions", "Éco Matin", "Rétro TV", "Cuisine+", "Voyage"]
         let groups = ["Généralistes", "Généralistes", "Cinéma", "Sport", "Documentaires", "Enfants", "Musique", "Généralistes", "Info", "Cinéma", "Découverte", "Découverte"]
         let titles = ["Le journal", "Grand format", "Les routes du sud", "Match du soir", "Terres sauvages", "La grande soirée", "Enquête", "Dernière séance"]
+        let about = [
+            "Le journal": "L'actualité du jour et la météo.", "Grand format": "Deux reporters sur la piste d'un trésor oublié.",
+            "Les routes du sud": "Du col au port, à vélo et sans se presser.", "Match du soir": "La finale, commentée du bord du terrain.",
+            "Terres sauvages": "Une année avec les loups du grand plateau.", "La grande soirée": "Musique, invités et surprises en public.",
+            "Enquête": "Un village, une disparition, dix suspects.", "Dernière séance": "Les plus belles scènes du cinéma muet.",
+            "Les falaises": "Une famille se retrouve au bord de la mer.", "Les petits robots": "Bip et Bop partent sauver la lune.",
+            "Concert au phare": "Un piano, une voix et l'océan.", "Nos villages": "Rencontres au marché du dimanche.",
+            "Le grand débat": "Quatre invités refont la semaine.", "Le duel des chefs": "Deux cuisines, un seul panier.",
+            "Escale à Lisbonne": "Collines, tramways et petites adresses.",
+        ]
         // `-demoVLC` lit un flux MPEG-TS, que seul le moteur VLC prend en charge.
         // `-demoSousTitres` lit un MKV sous-titré, avec VLC aussi.
         let launch = ProcessInfo.processInfo.arguments
@@ -541,7 +551,7 @@ public final class AppModel: ObservableObject {
             for slot in 0..<14 {
                 let minutes: Int = 30 + (index * 7 + slot * 5) % 4 * 20
                 let end = start.addingTimeInterval(TimeInterval(minutes * 60))
-                xml += "<programme channel=\"c\(index)\" start=\"\(formatter.string(from: start))\" stop=\"\(formatter.string(from: end))\"><title>\(titles[(index + slot) % titles.count])</title><desc>Programme de démonstration.</desc></programme>"
+                xml += "<programme channel=\"c\(index)\" start=\"\(formatter.string(from: start))\" stop=\"\(formatter.string(from: end))\"><title>\(titles[(index + slot) % titles.count])</title><desc>\(about[titles[(index + slot) % titles.count]] ?? "")</desc></programme>"
                 start = end
             }
         }
@@ -560,7 +570,7 @@ public final class AppModel: ObservableObject {
                     guard end > start else { continue }
                     let isFilm = slot == 7 && evenings[index].isEmpty
                     let title = isFilm ? films[(back + index) % films.count] : slot == 7 ? evenings[index] : titles[(index + slot + back) % titles.count]
-                    let text = isFilm ? "Une nuit de tempête, un gardien et un secret que la mer gardait depuis trente ans." : "Programme de démonstration."
+                    let text = isFilm ? "Une nuit de tempête, un gardien et un secret que la mer gardait depuis trente ans." : about[title] ?? ""
                     xml += "<programme channel=\"c\(index)\" start=\"\(formatter.string(from: start))\" stop=\"\(formatter.string(from: end))\"><title>\(title)</title><desc>\(text)</desc></programme>"
                 }
             }

@@ -400,9 +400,13 @@ private struct ChannelDay: View {
                             .padding(.horizontal, 12).padding(.bottom, 24)
                         }
                         .task(id: "\(channel.id)/\(day)/\(moment.rawValue)/\(list.count)") {
-                            // La liste doit être posée avant qu'on la déplace.
-                            try? await Task.sleep(nanoseconds: 60_000_000)
-                            if let target = list.last(where: { $0.start <= time }) { reader.scrollTo(target.id, anchor: .top) }
+                            guard let target = list.last(where: { $0.start <= time }) else { return }
+                            // La liste doit être posée avant qu'on la déplace ; sur Mac, il lui faut parfois un peu plus longtemps.
+                            for delay in [60, 300] as [UInt64] {
+                                try? await Task.sleep(nanoseconds: delay * 1_000_000)
+                                guard !Task.isCancelled else { return }
+                                reader.scrollTo(target.id, anchor: .top)
+                            }
                         }
                     }
                 }
