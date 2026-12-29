@@ -224,7 +224,8 @@ final class VLCImageSink: @unchecked Sendable {
         pool = nil
         CVPixelBufferPoolCreate(kCFAllocatorDefault, nil, wanted as CFDictionary, &pool)
         guard let sample = newBuffer(), CVPixelBufferGetPlaneCount(sample) == 2 else { return 0 }
-        for (index, letter) in (isDeep ? "P010" : "NV12").utf8.enumerated() { chroma[index] = CChar(bitPattern: letter) }
+        let code = Array((isDeep ? "P010" : "NV12").utf8)
+        for index in 0..<4 { chroma[index] = CChar(bitPattern: code[index]) }
         width.pointee = UInt32(format.width)
         height.pointee = UInt32(format.height)
         for plane in 0..<2 {
