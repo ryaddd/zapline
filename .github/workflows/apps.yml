@@ -45,7 +45,7 @@ jobs:
       - run: swift test
 
   iphone:
-    if: ${{ !inputs.puce && !inputs.vitrine && !inputs.fenetre }}
+    if: ${{ !inputs.puce && !inputs.vitrine && !inputs.fenetre && !inputs.seul }}
     needs: moteur
     runs-on: ${{ inputs.machine || 'macos-15' }}
     timeout-minutes: 55
