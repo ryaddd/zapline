@@ -68,6 +68,14 @@ public struct RootView: View {
         .tint(Theme.accent)
         .task { await Premium.shared.start() }
         .task { await model.start() }
+        #if DEBUG && os(macOS)
+        .task {
+            guard ProcessInfo.processInfo.arguments.contains("-vitrine") else { return }
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            NSApp.activate(ignoringOtherApps: true)
+            NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.toggleFullScreen(nil)
+        }
+        #endif
         #if DEBUG && os(iOS)
         .task {
             guard ProcessInfo.processInfo.arguments.contains("-paysage") else { return }

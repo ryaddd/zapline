@@ -8,6 +8,10 @@ on:
         description: Remplacer le zip Mac public par cette version (sans achat possible, donc limitée au gratuit)
         type: boolean
         default: false
+      vitrine:
+        description: Seulement les images de la fiche App Store
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -15,6 +19,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   moteur:
+    if: ${{ !inputs.vitrine }}
     # Rapide et peu coûteux : inutile d'occuper un Mac si les tests échouent.
     runs-on: ubuntu-latest
     container: swift:6.2-noble
@@ -288,3 +293,72 @@ jobs:
         run: |
           gh release view mac >/dev/null 2>&1 || gh release create mac --target main --title "Zapelio pour Mac" --notes "Toujours la dernière version. Au premier lancement : Réglages > Confidentialité et sécurité > Ouvrir quand même."
           gh release upload mac Zapelio-Mac.zip --clobber
+
+  vitrine:
+    # Grandes captures pour la fiche App Store, avec des affiches inventées. À la demande seulement.
+    if: inputs.vitrine
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: paquets
+          key: vlc-${{ hashFiles('Package.swift') }}
+      - name: Compiler
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)"
+          xcodebuild -project Zapline.xcodeproj -scheme Zapline -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build -clonedSourcePackagesDirPath paquets ARCHS=arm64 CODE_SIGN_IDENTITY=- -quiet
+          xcodebuild -project Zapline.xcodeproj -scheme Zapline -configuration Debug -destination 'generic/platform=macOS' -derivedDataPath build -clonedSourcePackagesDirPath paquets ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -quiet
+      - name: iPhone et iPad
+        run: |
+          mkdir captures
+          APP=build/Build/Products/Debug-iphonesimulator/Zapelio.app
+          for type in "iPhone 17 Pro Max" "iPad Pro 13-inch"; do
+            ID=$(xcrun simctl list devices available -j | jq -r --arg a "$type" '[.devices[][] | select(.name | startswith($a))][-1].udid')
+            nom=$(echo "$type" | cut -d' ' -f1 | tr 'A-Z' 'a-z')
+            xcrun simctl boot "$ID"
+            perl -e 'alarm shift; exec @ARGV' 840 xcrun simctl bootstatus "$ID" | tail -1
+            xcrun simctl status_bar "$ID" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
+            xcrun simctl install "$ID" "$APP"
+            photo() {
+              f="captures/vitrine-$nom-$1.png"; shift
+              xcrun simctl launch --terminate-running-process "$ID" fr.zapline.app -AppleLanguages "(fr)" -AppleLocale fr_FR -demo -vitrine "$@"
+              sleep 9
+              xcrun simctl io "$ID" screenshot "$f"
+            }
+            photo accueil
+            photo films -ecran=Films
+            photo direct -ecran=Direct
+            photo guide "-ecran=Guide TV"
+            photo telechargements "-ecran=Téléchargements" -demoPremium
+            photo offre -ecran=Réglages -demoOffre
+            xcrun simctl shutdown "$ID"
+          done
+      - name: Mac
+        if: success() || failure()
+        run: |
+          APP=build/Build/Products/Debug/Zapelio.app
+          find "$APP/Contents/Frameworks" -maxdepth 1 -name '*.framework' -exec codesign --force --sign - {} \;
+          find "$APP/Contents/MacOS" -name '*.dylib' -exec codesign --force --sign - {} \;
+          codesign --force --sign - --entitlements App/Mac.entitlements "$APP"
+          swift scripts/ecran.swift || true
+          photo() {
+            nom=$1; shift
+            "$APP/Contents/MacOS/Zapelio" -AppleLanguages "(fr)" -AppleLocale fr_FR -demo -vitrine "$@" >/dev/null 2>&1 &
+            pid=$!; sleep 12
+            screencapture -x "captures/vitrine-mac-$nom.png"
+            kill $pid; wait $pid || true
+          }
+          photo accueil
+          photo films -ecran=Films
+          photo direct -ecran=Direct
+          photo guide "-ecran=Guide TV"
+      - name: Images dans le journal
+        if: always()
+        run: |
+          for f in captures/*.png; do
+            sips -g pixelWidth -g pixelHeight "$f" | tail -2
+            sips -s format jpeg -s formatOptions 85 "$f" --out grande.jpg >/dev/null
+            echo "CAPTURE:$(basename "$f" .png):$(base64 -i grande.jpg | tr -d '\n')"
+          done
