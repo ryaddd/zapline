@@ -138,18 +138,18 @@ final class GestesTests: XCTestCase {
     }
 }
 
-/// Sortir de l'app pendant un direct. Le serveur local (`Tests/Media/live`) propose la chaîne 1 en HLS, la chaîne 2 en TS seulement.
+/// Sortir de l'app pendant une vidéo. L'iPad simulé ouvre la petite fenêtre ; l'iPhone simulé ne la propose pas.
 final class FenetreTests: XCTestCase {
     private var app = XCUIApplication()
+    private var windows: Int { UIDevice.current.userInterfaceIdiom == .pad ? 1 : 0 }
 
     override func setUp() {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
     }
 
-    private func open(_ channel: Int, _ arguments: String...) -> XCUIElement {
-        app.launchArguments = ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-demo", "-essaiFenetre",
-                               "-demoDirect=http://127.0.0.1:8765/live/a/b/\(channel).ts"] + arguments
+    private func open(_ arguments: String...) -> XCUIElement {
+        app.launchArguments = ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-demo", "-essaiFenetre"] + arguments
         app.launch()
         let state = app.staticTexts["fenetre"]
         XCTAssertTrue(state.waitForExistence(timeout: 20))
@@ -167,29 +167,44 @@ final class FenetreTests: XCTestCase {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         let data = UIGraphicsImageRenderer(size: image.size, format: format).jpegData(withCompressionQuality: 0.6) { _ in image.draw(at: .zero) }
-        print("CAPTURE:\(device)-\(name):\(data.base64EncodedString())")
+        print("CAPTURE:\(device)-fenetre-\(name):\(data.base64EncodedString())")
     }
 
-    func testDirectContinueEnPetiteFenetre() throws {
-        let state = open(1)
-        expect(state, "Apple joue 0", "La chaîne ne passe pas par le HLS")
-        sleep(3)
+    /// `engine` joue la vidéo, on sort, on revient.
+    private func leaveAndReturn(_ engine: String, _ name: String, away: UInt32 = 6, _ arguments: String...) {
+        let state = arguments.count == 1 ? open(arguments[0]) : open(arguments[0], arguments[1])
+        expect(state, "\(engine) joue 0", "La vidéo ne démarre pas")
+        sleep(4)
+        photo("\(name)-avant")
         XCUIDevice.shared.press(.home)
-        sleep(6)
-        photo("petite-fenetre")
+        sleep(away)
+        photo(name)
         app.activate()
-        // L'iPhone simulé ne propose pas la petite fenêtre ; l'iPad, oui.
-        if UIDevice.current.userInterfaceIdiom == .pad { expect(state, "Apple joue 1", "Pas de petite fenêtre") } else { expect(state, "Apple joue", "Le direct ne reprend pas") }
+        expect(state, "\(engine) joue \(windows)", "La vidéo ne suit pas")
         sleep(2)
-        photo("retour-fenetre")
+        photo("\(name)-retour")
     }
 
-    func testChaineSansHLS() {
-        expect(open(2), "VLC joue", "VLC ne prend pas le relais")
+    /// Une chaîne de la TNT : 1440 × 1080 entrelacé, pixels larges, en `.ts`.
+    func testDirect() { leaveAndReturn("VLC", "direct", "-demoDirect=http://127.0.0.1:8765/live/tnt.ts") }
+
+    /// Un épisode MKV sous-titré.
+    func testMKV() { leaveAndReturn("VLC", "mkv", "-demoEpisode", "-demoSousTitres") }
+
+    func testMP4() { leaveAndReturn("Apple", "mp4", "-demoEpisode") }
+
+    /// L'épisode se termine pendant qu'on est dehors : le suivant doit partir dans la même fenêtre.
+    func testEpisodeSuivantDehors() {
+        leaveAndReturn("VLC", "suite", away: 45, "-demoEpisode", "-demoSousTitres")
+        XCTAssertTrue(app.staticTexts["Retour"].exists || !app.staticTexts["La traversée"].exists, "L'épisode suivant n'est pas parti")
     }
 
     func testReglageCoupe() {
-        // Sans le réglage, on demande le `.ts` : la chaîne 1 n'en a pas, la 2 si.
-        expect(open(2, "-petiteFenetre", "NO"), "VLC joue", "La chaîne ne démarre pas")
+        let state = open("-demoEpisode", "-demoSousTitres", "-petiteFenetre", "NO")
+        expect(state, "VLC joue 0", "La vidéo ne démarre pas")
+        XCUIDevice.shared.press(.home)
+        sleep(4)
+        app.activate()
+        expect(state, "VLC joue 0", "La petite fenêtre s'ouvre malgré le réglage")
     }
 }

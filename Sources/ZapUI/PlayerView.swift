@@ -121,7 +121,7 @@ struct PlayerView: View {
         .overlay(alignment: .center) {
             if ProcessInfo.processInfo.arguments.contains("-essaiFenetre") {
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    Text("\(controller.engine is AppleEngine ? "Apple" : "VLC") \(controller.phase == .playing ? "joue" : "attend") \(AppleEngine.windowsOpened)")
+                    Text("\(controller.engine is AppleEngine ? "Apple" : "VLC") \(controller.phase == .playing ? "joue" : "attend") \(WindowRelay.opened)")
                         .accessibilityIdentifier("fenetre")
                 }
             }

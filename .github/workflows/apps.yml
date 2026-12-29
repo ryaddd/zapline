@@ -90,6 +90,10 @@ jobs:
             sim 60 io "$ID" screenshot "captures/$nom.png" || sim 60 io "$ID" screenshot "captures/$nom.png"
             sim 60 spawn "$ID" launchctl list | grep -q fr.zapline.app
           }
+          # Quel décodeur VLC choisit, et avec quelles conversions.
+          sim 60 launch --terminate-running-process --console-pty "$ID" fr.zapline.app -AppleLanguages "(fr)" -demo -demoEpisode -demoSousTitres -journalVLC > vlc.txt 2>&1 &
+          sleep 25
+          grep -aiE "decoder|videotoolbox|blend|chroma|vmem|filter|ESSAI" vlc.txt | cut -c1-220 | uniq | head -60 || true
           photo sous-titres -demo -demoEpisode -demoSousTitres -demoPleinEcran
           photo sous-titres-avant -demo -demoEpisode -demoSousTitres -demoPleinEcran -tailleSousTitres 100
           photo reglages -demo -demoEpisode -demoSousTitres -demoReglages

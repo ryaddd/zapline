@@ -118,41 +118,10 @@ final class PlayerLayerView: PlatformView {
     }
 }
 
-#if os(iOS)
-/// Suit la petite fenêtre (« image dans l'image ») de l'iPhone et de l'iPad.
-private final class WindowRelay: NSObject, AVPictureInPictureControllerDelegate {
-    var onStart: (@MainActor () -> Void)?
-    /// Vrai si la fenêtre est fermée pour revenir dans l'app, faux avec sa croix.
-    var onStop: (@MainActor (Bool) -> Void)?
-    private var returning = false
-
-    func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) {
-        returning = false
-        let handler = onStart
-        Task { @MainActor in handler?() }
-    }
-
-    func pictureInPictureController(_ controller: AVPictureInPictureController,
-                                    restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
-        returning = true
-        completionHandler(true)
-    }
-
-    func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
-        let handler = onStop, back = returning
-        returning = false
-        Task { @MainActor in handler?(back) }
-    }
-}
-#endif
-
 @MainActor
 final class AppleEngine: PlaybackEngine {
     #if os(iOS)
     private let relay = WindowRelay()
-    #if DEBUG
-    static var windowsOpened = 0
-    #endif
     /// La vidéo continue dans une petite fenêtre quand on sort de l'app.
     var opensWindow = false {
         didSet { pictureInPicture?.canStartPictureInPictureAutomaticallyFromInline = opensWindow }
@@ -181,13 +150,8 @@ final class AppleEngine: PlaybackEngine {
             pictureInPicture = AVPictureInPictureController(playerLayer: surface.playerLayer)
             #if os(iOS)
             pictureInPicture?.delegate = relay
-            relay.onStop = { [weak self] back in
-                // Fenêtre fermée avec sa croix : le son ne doit pas continuer tout seul.
-                if !back, UIApplication.shared.applicationState == .background { self?.pause() }
-            }
-            #if DEBUG
-            relay.onStart = { Self.windowsOpened += 1 }
-            #endif
+            // Fenêtre fermée avec sa croix : le son ne doit pas continuer tout seul.
+            relay.onDismiss = { [weak self] in self?.pause() }
             #endif
         }
         observers.append(player.observe(\.timeControlStatus) { [weak self] _, _ in
@@ -278,9 +242,6 @@ final class AppleEngine: PlaybackEngine {
         player.currentItem?.select(index.map { group.options[$0] }, in: group)
     }
 
-    /// Faux tant qu'aucune image n'est arrivée : le moteur d'Apple joue parfois le son seul d'un flux qu'il connaît mal.
-    var showsPicture: Bool { surface.playerLayer.isReadyForDisplay }
-
     func closeWindow() {
         if pictureInPicture?.isPictureInPictureActive == true { pictureInPicture?.stopPictureInPicture() }
     }
@@ -351,7 +312,12 @@ final class VLCEngine: PlaybackEngine {
     #if os(macOS)
     private let surface = VLCVideoView()
     #else
-    private let surface = UIView()
+    private let screen: VLCScreen
+    private let images: VLCImageSink
+    private let showsOwnImages: Bool
+    private var surface: UIView { screen.view }
+    /// Un direct n'a ni début ni fin dans la petite fenêtre.
+    var isLive = false
     #endif
     private let player: VLCMediaPlayer
     private let relay = VLCRelay()
@@ -362,19 +328,41 @@ final class VLCEngine: PlaybackEngine {
     let canRecord = true
 
     /// VLC lit la taille des sous-titres à son démarrage : en changer demande un nouveau moteur.
-    init(subtitleSize: SubtitleSize) {
+    #if os(macOS)
+    convenience init(subtitleSize: SubtitleSize) { self.init(size: subtitleSize) }
+    #else
+    init(subtitleSize: SubtitleSize, screen: VLCScreen) {
+        let player = VLCMediaPlayer(options: Self.options(subtitleSize))
+        let images = VLCImageSink(layer: screen.layer)
+        self.screen = screen
+        self.images = images
+        self.player = player
+        showsOwnImages = images.attach(to: player)
+        if !showsOwnImages { player.drawable = screen.view }
+        prepare()
+    }
+    #endif
+
+    private static func options(_ subtitleSize: SubtitleSize) -> [String] {
         // Sur Mac, VLCKit demande une pause à la fin des vidéos : on ne saurait jamais qu'elles sont finies.
-        let options = ["--no-play-and-pause", "--sub-text-scale=\(subtitleSize.rawValue)"]
-        #if os(macOS)
+        ["--no-play-and-pause", "--sub-text-scale=\(subtitleSize.rawValue)"]
+    }
+
+    #if os(macOS)
+    private init(size: SubtitleSize) {
+        let options = Self.options(size)
         #if DEBUG
         // Témoin de l'essai automatique : le lecteur d'origine, qui réveille le clavier.
         player = ProcessInfo.processInfo.arguments.contains("-essaiClavierTemoin") ? VLCMediaPlayer(options: options) : QuietPlayer(options: options)
         #else
         player = QuietPlayer(options: options)
         #endif
-        #else
-        player = VLCMediaPlayer(options: options)
-        #endif
+        player.drawable = surface
+        prepare()
+    }
+    #endif
+
+    private func prepare() {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-journalVLC") {
             let logger = VLCConsoleLogger()
@@ -382,7 +370,6 @@ final class VLCEngine: PlaybackEngine {
             player.libraryInstance.loggers = [logger]
         }
         #endif
-        player.drawable = surface
         player.delegate = relay
         relay.onStateChange = { [weak self] in self?.stateChanged($0) }
     }
@@ -404,9 +391,34 @@ final class VLCEngine: PlaybackEngine {
         case .error: onEvent?(.failed("VLC n'arrive pas à lire ce flux"))
         default: break
         }
+        #if os(iOS)
+        refreshWindow()
+        #endif
     }
 
+    #if os(iOS)
+    var opensWindow: Bool {
+        get { screen.opensWindow }
+        set { screen.opensWindow = newValue }
+    }
+
+    func refreshWindow() {
+        guard loaded else { return }
+        screen.update(position: position, duration: isLive ? 0 : duration, isPlaying: player.state != .paused)
+    }
+
+    /// De retour dans l'app.
+    func closeWindow() {
+        screen.closeWindow()
+        images.redraw()
+    }
+    #endif
+
     func load(_ url: URL, userAgent: String, referrer: String?, startAt: Double?) {
+        #if os(iOS)
+        screen.clear()
+        images.setActive(true)
+        #endif
         let media = VLCMedia(url: url)
         media.addOption(":network-caching=1500")
         media.addOption(":http-reconnect")
@@ -432,6 +444,12 @@ final class VLCEngine: PlaybackEngine {
     }
 
     private func applyFit() {
+        #if os(iOS)
+        if showsOwnImages {
+            screen.layer.videoGravity = fit == .fill ? .resizeAspectFill : .resizeAspect
+            return
+        }
+        #endif
         let size = surface.bounds.size
         guard fit == .fill, size.width > 0, size.height > 0 else {
             player.videoCropGeometry = nil
@@ -467,12 +485,21 @@ final class VLCEngine: PlaybackEngine {
 
     func stop() {
         loaded = false
+        #if os(iOS)
+        images.setActive(false)
+        #endif
         player.stop()
     }
 
     func seek(to seconds: Double) { player.time = VLCTime(int: Int32(min(seconds * 1000, Double(Int32.max)))) }
     func startRecording(in folder: URL) -> Bool { player.startRecording(atPath: folder.path) }
     func stopRecording() { _ = player.stopRecording() }
-    func togglePictureInPicture() -> Bool { false }
+    func togglePictureInPicture() -> Bool {
+        #if os(iOS)
+        showsOwnImages && screen.toggle()
+        #else
+        false
+        #endif
+    }
 }
 #endif

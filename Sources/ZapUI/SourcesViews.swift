@@ -175,7 +175,7 @@ struct SettingsView: View {
             #if os(iOS)
             SwiftUI.Section("Lecture") {
                 Toggle("Continuer en petite fenêtre", isOn: $opensWindow)
-                Text("Quand tu sors de l'app, la chaîne continue dans un coin de l'écran. Si des chaînes démarrent mal, coupe ce réglage.")
+                Text("Quand tu sors de l'app, la vidéo continue dans un coin de l'écran.")
                     .font(.footnote).foregroundStyle(Theme.secondary)
             }
             #endif
