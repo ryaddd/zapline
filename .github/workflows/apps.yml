@@ -8,6 +8,10 @@ on:
         description: Remplacer le zip Mac public par cette version (sans achat possible, donc limitée au gratuit)
         type: boolean
         default: false
+      fenetre:
+        description: Seulement la petite fenêtre, sur iPad
+        type: boolean
+        default: false
       puce:
         description: Seulement les images de VLC sur Mac
         type: boolean
@@ -24,7 +28,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: apps-${{ github.ref }}-${{ inputs.vitrine && 'vitrine' || inputs.puce && 'puce' || 'essais' }}-${{ inputs.machine }}
+  group: apps-${{ github.ref }}-${{ inputs.vitrine && 'vitrine' || inputs.puce && 'puce' || inputs.fenetre && 'fenetre' || 'essais' }}-${{ inputs.machine }}
   cancel-in-progress: true
 jobs:
   moteur:
@@ -38,7 +42,7 @@ jobs:
       - run: swift test
 
   iphone:
-    if: ${{ !inputs.puce && !inputs.vitrine }}
+    if: ${{ !inputs.puce && !inputs.vitrine && !inputs.fenetre }}
     needs: moteur
     runs-on: ${{ inputs.machine || 'macos-15' }}
     timeout-minutes: 55
@@ -153,6 +157,8 @@ jobs:
     needs: moteur
     runs-on: ${{ inputs.machine || 'macos-15' }}
     timeout-minutes: 60
+    env:
+      ESSAIS: ${{ !inputs.fenetre && '-only-testing:ZaplineUITests/PremiumTests' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -185,12 +191,15 @@ jobs:
           xcrun simctl boot "$1"
           perl -e 'alarm shift; exec @ARGV' 840 xcrun simctl bootstatus "$1" | tail -3
           pgrep -f 'http.server 8765' >/dev/null || (python3 -m http.server 8765 --bind 127.0.0.1 --directory Tests/Media >/dev/null 2>&1 &)
-          xcodebuild test-without-building -only-testing:ZaplineUITests/PremiumTests -only-testing:ZaplineUITests/FenetreTests -project Zapline.xcodeproj -scheme Zapline -destination "id=$1" -derivedDataPath build -clonedSourcePackagesDirPath paquets 2>&1 | grep -E "CAPTURE:|Test Case|error:|\*\* TEST"
+          xcodebuild test-without-building $ESSAIS -only-testing:ZaplineUITests/FenetreTests -project Zapline.xcodeproj -scheme Zapline -destination "id=$1" -derivedDataPath build -clonedSourcePackagesDirPath paquets 2>&1 | grep -E "CAPTURE:|Test Case|error:|\*\* TEST"
           code=$?
+          echo "== CALQUE"
+          xcrun simctl spawn "$1" log show --last 15m --style compact --predicate 'process == "Zapelio" AND eventMessage CONTAINS "ESSAI"' | cut -c1-330 | tail -150
           xcrun simctl shutdown "$1"
           exit $code
           FIN
       - name: Essayer gratuit et payant sur iPhone
+        if: ${{ !inputs.fenetre }}
         timeout-minutes: 25
         run: bash essayer.sh "$IPHONE"
       - name: Essayer gratuit et payant sur iPad
@@ -199,6 +208,7 @@ jobs:
         run: bash essayer.sh "$IPAD"
 
   mac:
+    if: ${{ !inputs.fenetre && !inputs.vitrine }}
     needs: moteur
     permissions:
       contents: write
@@ -252,6 +262,8 @@ jobs:
           }
           essai sans-filtre -sansFiltre
           essai avec-filtre
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory Tests/Media >/dev/null 2>&1 &
+          essai tnt "-demoDirect=http://127.0.0.1:8765/live/tnt.ts"
           essai hdr-sans-filtre -demoHDR -sansFiltre
           essai hdr-avec-filtre -demoHDR
       - name: Lancer et photographier

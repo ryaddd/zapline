@@ -86,19 +86,32 @@ final class VLCScreen {
     var layer: AVSampleBufferDisplayLayer { view.layer as! AVSampleBufferDisplayLayer }
     var onPlay: ((Bool) -> Void)?
     var onSkip: ((Double) -> Void)?
-    var opensWindow = false { didSet { window?.canStartPictureInPictureAutomaticallyFromInline = opensWindow } }
+    /// Sans ce réglage, pas de contrôleur du tout : avec ce type de calque, iOS ouvre la fenêtre même quand on le refuse.
+    var opensWindow = false {
+        didSet {
+            if opensWindow { prepareWindow() } else if window?.isPictureInPictureActive != true { window = nil }
+        }
+    }
 
     init() {
         view.backgroundColor = .black
         layer.videoGravity = .resizeAspect
         CMTimebaseCreateWithSourceClock(allocator: kCFAllocatorDefault, sourceClock: CMClockGetHostTimeClock(), timebaseOut: &timebase)
+        #if DEBUG
+        if !ProcessInfo.processInfo.arguments.contains("-varianteHorloge") { layer.controlTimebase = timebase }
+        #else
         layer.controlTimebase = timebase
-        guard AVPictureInPictureController.isPictureInPictureSupported() else { return }
-        window = AVPictureInPictureController(contentSource: .init(sampleBufferDisplayLayer: layer, playbackDelegate: buttons))
-        window?.delegate = relay
+        #endif
         buttons.onPlay = { [weak self] in self?.onPlay?($0) }
         buttons.onSkip = { [weak self] in self?.onSkip?($0) }
         relay.onDismiss = { [weak self] in self?.onPlay?(false) }
+    }
+
+    private func prepareWindow() {
+        guard window == nil, AVPictureInPictureController.isPictureInPictureSupported() else { return }
+        window = AVPictureInPictureController(contentSource: .init(sampleBufferDisplayLayer: layer, playbackDelegate: buttons))
+        window?.delegate = relay
+        window?.canStartPictureInPictureAutomaticallyFromInline = opensWindow
     }
 
     /// Tient la petite fenêtre au courant de l'avancement.
@@ -122,8 +135,13 @@ final class VLCScreen {
     }
 
     func toggle() -> Bool {
+        let isNew = window == nil
+        prepareWindow()
         guard let window else { return false }
-        window.isPictureInPictureActive ? window.stopPictureInPicture() : window.startPictureInPicture()
+        if window.isPictureInPictureActive { window.stopPictureInPicture() } else {
+            // Une fenêtre toute neuve demande un instant avant de pouvoir s'ouvrir.
+            DispatchQueue.main.asyncAfter(deadline: .now() + (isNew ? 0.5 : 0)) { window.startPictureInPicture() }
+        }
         return true
     }
 
@@ -242,6 +260,7 @@ final class VLCImageSink: @unchecked Sendable {
         spare = .allocate(byteCount: planeOffset + Int(pitches[1] * lines[1]) + 64, alignment: 64)
         attachments = Self.attachments(for: format)
         #if DEBUG
+        NSLog("%@", "ESSAI VALEURS \((0..<28).map { width[$0] })")
         NSLog("%@", "ESSAI IMAGES \(name) \(format)")
         #endif
         return 1
@@ -308,6 +327,9 @@ final class VLCImageSink: @unchecked Sendable {
         enqueue(current)
         #if DEBUG
         shown += 1
+        if shown % 50 == 0 {
+            NSLog("%@", "ESSAI CALQUE \(shown) état \(layer?.status.rawValue ?? -1) interrompu \(layer?.requiresFlushToResumeDecoding ?? false) prêt \(layer?.isReadyForMoreMediaData ?? false) \(layer?.error?.localizedDescription ?? "")")
+        }
         if shown == 150, let argument = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("-essaiImage=") }) {
             let file = URL(fileURLWithPath: String(argument.dropFirst(12)))
             try? CIContext().writeJPEGRepresentation(of: CIImage(cvPixelBuffer: current), to: file, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)
@@ -338,12 +360,18 @@ final class VLCImageSink: @unchecked Sendable {
                                                  sampleTiming: &timing, sampleBufferOut: &sample)
         guard let sample else { return }
         // VLC appelle au bon moment : l'image s'affiche tout de suite.
-        if let list = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: true), CFArrayGetCount(list) > 0 {
+        #if DEBUG
+        let isImmediate = !ProcessInfo.processInfo.arguments.contains("-varianteHeure")
+        #else
+        let isImmediate = true
+        #endif
+        if isImmediate, let list = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: true), CFArrayGetCount(list) > 0 {
             CFDictionarySetValue(unsafeBitCast(CFArrayGetValueAtIndex(list, 0), to: CFMutableDictionary.self),
                                  Unmanaged.passUnretained(kCMSampleAttachmentKey_DisplayImmediately).toOpaque(),
                                  Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
         }
-        if layer.status == .failed { layer.flush() }
+        // iOS interrompt le calque au passage hors de l'app : sans cette relance, la petite fenêtre reste noire.
+        if layer.status == .failed || layer.requiresFlushToResumeDecoding { layer.flush() }
         layer.enqueue(sample)
     }
 
