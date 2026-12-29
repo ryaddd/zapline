@@ -109,14 +109,14 @@ public struct XtreamClient: Sendable {
             guard let id = string(item["stream_id"]), let name = string(item["name"]) else { continue }
             catalog.movies.append(Movie(
                 id: "\(prefix)/movie/\(id)", sourceID: sourceID, title: name, poster: link(item["stream_icon"]),
-                group: group(item, movieNames), rating: rating(item["rating"]), addedAt: date(item["added"]),
+                group: group(item, movieNames), rating: rating(item), addedAt: date(item["added"]),
                 locator: .xtreamMovie(id: id, ext: string(item["container_extension"]) ?? "mp4")))
         }
         for item in await series ?? [] {
             guard let id = string(item["series_id"]), let name = string(item["name"]) else { continue }
             catalog.series.append(Series(
                 id: "\(prefix)/series/\(id)", sourceID: sourceID, title: name, poster: link(item["cover"]),
-                group: group(item, seriesNames), plot: string(item["plot"]), rating: rating(item["rating"]),
+                group: group(item, seriesNames), plot: string(item["plot"]), rating: rating(item),
                 updatedAt: date(item["last_modified"]), xtreamID: id))
         }
         return catalog
@@ -205,8 +205,12 @@ private func base64(_ value: Any?) -> String? {
 
 private func int(_ value: Any?) -> Int? { string(value).flatMap { Int($0) } }
 
-private func rating(_ value: Any?) -> Double? {
-    string(value).flatMap { Double($0) }.flatMap { $0 > 0 ? $0 : nil }
+/// Note sur dix. Certains serveurs l'écrivent avec une virgule, ou ne donnent que celle sur cinq.
+private func rating(_ item: [String: Any]) -> Double? {
+    func number(_ key: String) -> Double? {
+        string(item[key]).flatMap { Double($0.replacingOccurrences(of: ",", with: ".")) }.flatMap { $0 > 0 ? $0 : nil }
+    }
+    return number("rating") ?? number("rating_5based").map { $0 * 2 }
 }
 
 private func date(_ value: Any?) -> Date? {

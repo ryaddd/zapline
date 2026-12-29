@@ -598,7 +598,7 @@ public final class AppModel: ObservableObject {
             channels: list,
             movies: demoMovies,
             series: ["Les îles", "Bureau 12", "Altitude"].enumerated().map {
-                Series(id: "\(source.id.uuidString)/series/\($0.offset)", sourceID: source.id, title: $0.element, group: "Séries",
+                Series(id: "\(source.id.uuidString)/series/\($0.offset)", sourceID: source.id, title: $0.element, group: "Séries", rating: [8.1, 7.4, 0][$0.offset],
                        episodes: demoEpisodes($0.offset))
             })
         library = UserLibrary()

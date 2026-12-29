@@ -255,6 +255,15 @@ final class XtreamTests: XCTestCase {
         XCTAssertTrue(catalog.movies.isEmpty)
     }
 
+    func testRatings() async throws {
+        let catalog = try await client([
+            "get_vod_streams": #"[{"name":"A","stream_id":1,"rating":"7.4"},{"name":"B","stream_id":2,"rating":"6,5"},{"name":"C","stream_id":3,"rating":"","rating_5based":4.1},{"name":"D","stream_id":4,"rating":0,"rating_5based":0}]"#,
+            "get_series": #"[{"name":"S","series_id":1,"rating":8}]"#,
+        ]).catalog(sourceID: UUID())
+        XCTAssertEqual(catalog.movies.map(\.rating), [7.4, 6.5, 8.2, nil])
+        XCTAssertEqual(catalog.series.map(\.rating), [8])
+    }
+
     func testArchive() async throws {
         let title = Data("Journal & météo".utf8).base64EncodedString()
         let found = try await client(["get_simple_data_table": """
