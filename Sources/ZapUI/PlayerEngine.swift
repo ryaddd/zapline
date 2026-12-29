@@ -366,7 +366,10 @@ final class VLCEngine: PlaybackEngine {
             let layer = AVSampleBufferDisplayLayer()
             let sink = VLCImageSink(layer: layer)
             testLayer = layer
-            if sink.attach(to: player) { return prepare() }
+            if sink.attach(to: player) {
+                prepare()
+                return
+            }
         }
         #endif
         player.drawable = surface
