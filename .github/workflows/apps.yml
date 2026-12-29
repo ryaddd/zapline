@@ -251,14 +251,14 @@ jobs:
           mkdir -p captures-puce
           cp Tests/Media/live/hdr.mkv build/Build/Products/Debug/Zapelio.app/Contents/Resources/demo.hdr.mkv
           codesign --force --sign - --entitlements App/Mac.entitlements build/Build/Products/Debug/Zapelio.app
-          D="$HOME/Library/Containers/fr.zapline.app/Data"; [ -d "$D" ] && D="$D/tmp" || D="$TMPDIR"
           essai() {
             nom=$1; shift
-            build/Build/Products/Debug/Zapelio.app/Contents/MacOS/Zapelio -AppleLanguages "(fr)" -demo -demoEpisode -demoSousTitres -journalVLC "-essaiImage=$D/$nom.jpg" "$@" > "puce-$nom.log" 2>&1 &
+            build/Build/Products/Debug/Zapelio.app/Contents/MacOS/Zapelio -AppleLanguages "(fr)" -demo -demoEpisode -demoSousTitres -journalVLC "-essaiImage=$nom.jpg" "$@" > "puce-$nom.log" 2>&1 &
             pid=$!; sleep 16; ps -o %cpu= -p $pid || true; kill $pid; wait $pid || true
             echo "== PUCE $nom"
-            grep -aE "ESSAI|video decoder module|vout display module|blend|croppadd|OSD/Sub|chroma|video filter|converter|late|vt " "puce-$nom.log" | cut -c1-200 | uniq | head -70
-            [ -f "$D/$nom.jpg" ] && { sips --resampleHeight 540 "$D/$nom.jpg" --out petite.jpg >/dev/null; echo "CAPTURE:puce-$nom:$(base64 -i petite.jpg | tr -d '\n')"; } || echo "pas d'image"
+            grep -aE "ESSAI|video decoder module|vout display module|blend|croppadd|OSD/Sub|chroma|video filter|converter|late|vt " "puce-$nom.log" | grep -v "might be displayed\|too late" | cut -c1-200 | uniq | head -70; echo "retards : $(grep -c "too late" "puce-$nom.log")"
+            F=$(sed -n 's/.*ESSAI IMAGE \(\/.*\.jpg\).*/\1/p' "puce-$nom.log" | head -1)
+            [ -f "$F" ] && { sips --resampleHeight 540 "$F" --out petite.jpg >/dev/null; echo "CAPTURE:puce-$nom:$(base64 -i petite.jpg | tr -d '\n')"; } || echo "pas d'image"
           }
           essai sous-titres
           python3 -m http.server 8765 --bind 127.0.0.1 --directory Tests/Media >/dev/null 2>&1 &

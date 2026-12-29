@@ -386,9 +386,9 @@ final class VLCImageSink: @unchecked Sendable {
             NSLog("%@", "ESSAI CALQUE \(shown) état \(layer?.status.rawValue ?? -1) interrompu \(layer?.requiresFlushToResumeDecoding ?? false) prêt \(layer?.isReadyForMoreMediaData ?? false) \(layer?.error?.localizedDescription ?? "")")
         }
         if shown == 150, let argument = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("-essaiImage=") }) {
-            let file = URL(fileURLWithPath: String(argument.dropFirst(12)))
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent(String(argument.dropFirst(12)))
             try? CIContext().writeJPEGRepresentation(of: CIImage(cvPixelBuffer: current), to: file, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)
-            NSLog("%@", "ESSAI IMAGE écrite")
+            NSLog("%@", "ESSAI IMAGE \(file.path)")
         }
         #endif
     }
