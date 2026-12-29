@@ -12,6 +12,9 @@ on:
         description: Seulement la petite fenêtre, sur iPad
         type: boolean
         default: false
+      seul:
+        description: Un seul essai, par exemple PremiumTests/testSignalerUnProbleme, sur iPhone et iPad
+        default: ""
       puce:
         description: Seulement les images de VLC sur Mac
         type: boolean
@@ -28,7 +31,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: apps-${{ github.ref }}-${{ inputs.vitrine && 'vitrine' || inputs.puce && 'puce' || inputs.fenetre && 'fenetre' || 'essais' }}-${{ inputs.machine }}
+  group: apps-${{ github.ref }}-${{ inputs.vitrine && 'vitrine' || inputs.puce && 'puce' || inputs.fenetre && 'fenetre' || inputs.seul || 'essais' }}-${{ inputs.machine }}
   cancel-in-progress: true
 jobs:
   moteur:
@@ -191,7 +194,7 @@ jobs:
           xcrun simctl boot "$1"
           perl -e 'alarm shift; exec @ARGV' 840 xcrun simctl bootstatus "$1" | tail -3
           pgrep -f 'http.server 8765' >/dev/null || (python3 -m http.server 8765 --bind 127.0.0.1 --directory Tests/Media >/dev/null 2>&1 &)
-          xcodebuild test-without-building $ESSAIS -only-testing:ZaplineUITests/FenetreTests -project Zapline.xcodeproj -scheme Zapline -destination "id=$1" -derivedDataPath build -clonedSourcePackagesDirPath paquets 2>&1 | grep -E "CAPTURE:|Test Case|error:|\*\* TEST"
+          xcodebuild test-without-building ${{ inputs.seul && format('-only-testing:ZaplineUITests/{0}', inputs.seul) || '$ESSAIS -only-testing:ZaplineUITests/FenetreTests' }} -project Zapline.xcodeproj -scheme Zapline -destination "id=$1" -derivedDataPath build -clonedSourcePackagesDirPath paquets 2>&1 | grep -E "CAPTURE:|Test Case|error:|\*\* TEST"
           code=$?
           echo "== CALQUE"
           xcrun simctl spawn "$1" log show --last 15m --style compact --predicate 'process == "Zapelio" AND eventMessage CONTAINS "ESSAI"' | cut -c1-330 | tail -150
@@ -208,7 +211,7 @@ jobs:
         run: bash essayer.sh "$IPAD"
 
   mac:
-    if: ${{ !inputs.fenetre && !inputs.vitrine }}
+    if: ${{ !inputs.seul && !inputs.fenetre && !inputs.vitrine }}
     needs: moteur
     permissions:
       contents: write
