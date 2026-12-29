@@ -97,11 +97,7 @@ final class VLCScreen {
         view.backgroundColor = .black
         layer.videoGravity = .resizeAspect
         CMTimebaseCreateWithSourceClock(allocator: kCFAllocatorDefault, sourceClock: CMClockGetHostTimeClock(), timebaseOut: &timebase)
-        #if DEBUG
-        if !ProcessInfo.processInfo.arguments.contains("-varianteHorloge") { layer.controlTimebase = timebase }
-        #else
         layer.controlTimebase = timebase
-        #endif
         buttons.onPlay = { [weak self] in self?.onPlay?($0) }
         buttons.onSkip = { [weak self] in self?.onSkip?($0) }
         relay.onDismiss = { [weak self] in self?.onPlay?(false) }
@@ -305,7 +301,6 @@ final class VLCImageSink: @unchecked Sendable {
         spare = .allocate(byteCount: planeOffset + 2 * Int(pitches[1] * lines[1]) + 64, alignment: 64)
         attachments = Self.attachments(for: format)
         #if DEBUG
-        NSLog("%@", "ESSAI VALEURS \((0..<28).map { width[$0] })")
         NSLog("%@", "ESSAI IMAGES \(name) \(format) lignes \(rows)")
         #endif
         return 1
@@ -387,7 +382,7 @@ final class VLCImageSink: @unchecked Sendable {
         enqueue(current)
         #if DEBUG
         shown += 1
-        if shown % 50 == 0 {
+        if shown % 200 == 50 {
             NSLog("%@", "ESSAI CALQUE \(shown) état \(layer?.status.rawValue ?? -1) interrompu \(layer?.requiresFlushToResumeDecoding ?? false) prêt \(layer?.isReadyForMoreMediaData ?? false) \(layer?.error?.localizedDescription ?? "")")
         }
         if shown == 150, let argument = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("-essaiImage=") }) {
@@ -420,12 +415,7 @@ final class VLCImageSink: @unchecked Sendable {
                                                  sampleTiming: &timing, sampleBufferOut: &sample)
         guard let sample else { return }
         // VLC appelle au bon moment : l'image s'affiche tout de suite.
-        #if DEBUG
-        let isImmediate = !ProcessInfo.processInfo.arguments.contains("-varianteHeure")
-        #else
-        let isImmediate = true
-        #endif
-        if isImmediate, let list = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: true), CFArrayGetCount(list) > 0 {
+        if let list = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: true), CFArrayGetCount(list) > 0 {
             CFDictionarySetValue(unsafeBitCast(CFArrayGetValueAtIndex(list, 0), to: CFMutableDictionary.self),
                                  Unmanaged.passUnretained(kCMSampleAttachmentKey_DisplayImmediately).toOpaque(),
                                  Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())

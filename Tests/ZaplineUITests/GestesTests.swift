@@ -192,16 +192,6 @@ final class FenetreTests: XCTestCase {
     /// Un épisode MKV sous-titré.
     func testMKV() { leaveAndReturn("VLC", "mkv", "-demoEpisode", "-demoSousTitres") }
 
-    func testVarianteHorloge() { leaveAndReturn("VLC", "horloge", "-demoDirect=http://127.0.0.1:8765/live/tnt.ts", "-varianteHorloge") }
-    func testVarianteHeure() {
-        let state = open("-demoDirect=http://127.0.0.1:8765/live/tnt.ts", "-varianteHorloge", "-varianteHeure")
-        expect(state, "VLC joue 0", "La vidéo ne démarre pas")
-        sleep(4)
-        XCUIDevice.shared.press(.home)
-        sleep(6)
-        photo("heure")
-    }
-
     func testMP4() { leaveAndReturn("Apple", "mp4", "-demoEpisode") }
 
     /// L'épisode se termine pendant qu'on est dehors : le suivant doit partir dans la même fenêtre.
