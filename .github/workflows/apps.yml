@@ -15,7 +15,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: apps-${{ github.ref }}
+  group: apps-${{ github.ref }}-${{ inputs.vitrine && 'vitrine' || 'essais' }}
   cancel-in-progress: true
 jobs:
   moteur:
@@ -319,6 +319,11 @@ jobs:
             nom=$(echo "$type" | cut -d' ' -f1 | tr 'A-Z' 'a-z')
             xcrun simctl boot "$ID"
             perl -e 'alarm shift; exec @ARGV' 840 xcrun simctl bootstatus "$ID" | tail -1
+            # Date en français dans la barre de l'iPad.
+            xcrun simctl spawn "$ID" defaults write -g AppleLanguages -array fr
+            xcrun simctl spawn "$ID" defaults write -g AppleLocale fr_FR
+            xcrun simctl shutdown "$ID"; xcrun simctl boot "$ID"
+            perl -e 'alarm shift; exec @ARGV' 600 xcrun simctl bootstatus "$ID" | tail -1
             xcrun simctl status_bar "$ID" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
             xcrun simctl install "$ID" "$APP"
             photo() {

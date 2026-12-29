@@ -490,8 +490,9 @@ public final class AppModel: ObservableObject {
     /// Données inventées, seulement pour les captures d'écran automatiques.
     private func loadDemo() {
         var source = Source(name: "Démo", kind: .m3u)
-        source.expiresAt = Date().addingTimeInterval(200 * 86_400)
-        let names = ["Une Info", "Canal Sud", "Ciné Nuit", "Sport Plus", "Planète Doc", "Kids Club", "Musique Live", "Régions 3", "Éco Matin", "Rétro TV", "Cuisine+", "Voyage"]
+        // La fiche App Store dit « sans abonnement » : pas de date d'abonnement sur ses images.
+        if !ProcessInfo.processInfo.arguments.contains("-vitrine") { source.expiresAt = Date().addingTimeInterval(200 * 86_400) }
+        let names = ["Info Matin", "Côte Sud", "Ciné Nuit", "Sport Plus", "Monde Doc", "Kids Club", "Musique Live", "Nos régions", "Éco Matin", "Rétro TV", "Cuisine+", "Voyage"]
         let groups = ["Généralistes", "Généralistes", "Cinéma", "Sport", "Documentaires", "Enfants", "Musique", "Généralistes", "Info", "Cinéma", "Découverte", "Découverte"]
         let titles = ["Le journal", "Grand format", "Les routes du sud", "Match du soir", "Terres sauvages", "La grande soirée", "Enquête", "Dernière séance"]
         // `-demoVLC` lit un flux MPEG-TS, que seul le moteur VLC prend en charge.
@@ -529,7 +530,7 @@ public final class AppModel: ObservableObject {
         try? Data((xml + "</tv>").utf8).write(to: file)
         guide = (try? GuideLoader.load(file: file, channels: list, from: base.addingTimeInterval(-3600), to: base.addingTimeInterval(86_400))) ?? Guide()
         sources = [source]
-        let movieTitles = ["L'heure bleue", "Marée haute", "Le dernier phare", "Nord", "Les vagabonds", "Orage", "La nuit des longs rivages (MULTI) FHD", "Abysses", "Sable", "Retour à Brume", "Zénith", "Contre-jour", "Le col", "Dernier métro pour l'aube"]
+        let movieTitles = ["L'heure bleue", "Marée haute", "Le dernier phare", "Nord", "Les vagabonds", "Orage", ProcessInfo.processInfo.arguments.contains("-vitrine") ? "La nuit des longs rivages" : "La nuit des longs rivages (MULTI) FHD", "Abysses", "Sable", "Retour à Brume", "Zénith", "Contre-jour", "Le col", "Dernier métro pour l'aube"]
         let movieGroups = ["FILMS RÉCEMMENT AJOUTÉS", "ANIMATION | FAMILIAL | ENFANTS", "DRAME", "COMÉDIE"]
         let demoMovies: [Movie] = movieTitles.enumerated().map { index, title in
             let rating: Double = 5 + Double(index % 5) * 0.8

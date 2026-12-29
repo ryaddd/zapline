@@ -158,6 +158,7 @@ private struct ShowcasePoster: View {
                     .frame(width: width * 1.7, height: width * 0.9).position(x: width * (seed % 2 == 0 ? 0.2 : 0.8), y: width * 1.38)
                 Text(title).font(.system(size: width * 0.135, weight: .heavy, design: seed % 3 == 0 ? .serif : .rounded))
                     .foregroundStyle(.white).lineLimit(3).minimumScaleFactor(0.6).padding(width * 0.09)
+                    .padding(.bottom, width * 0.2) // place de la note
             }
         }
     }
