@@ -8,6 +8,11 @@ on:
         description: Remplacer le zip Mac public par cette version (sans achat possible, donc limitée au gratuit)
         type: boolean
         default: false
+      machine:
+        description: Sorte de machine Mac, si l'une se fait trop attendre
+        type: choice
+        options: [macos-15, macos-26]
+        default: macos-15
       vitrine:
         description: Seulement les images de la fiche App Store
         type: boolean
@@ -15,7 +20,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: apps-${{ github.ref }}-${{ inputs.vitrine && 'vitrine' || 'essais' }}
+  group: apps-${{ github.ref }}-${{ inputs.vitrine && 'vitrine' || 'essais' }}-${{ inputs.machine }}
   cancel-in-progress: true
 jobs:
   moteur:
@@ -30,7 +35,7 @@ jobs:
 
   iphone:
     needs: moteur
-    runs-on: macos-15
+    runs-on: ${{ inputs.machine || 'macos-15' }}
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
@@ -140,7 +145,7 @@ jobs:
     # sur les simulateurs récents (26.5) : on prend une version d'iOS où elle marche encore.
     # iPhone et iPad sur la même machine : elles se font attendre.
     needs: moteur
-    runs-on: macos-15
+    runs-on: ${{ inputs.machine || 'macos-15' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -192,7 +197,7 @@ jobs:
     permissions:
       contents: write
     # Les machines macos-26 se font souvent attendre ; celles-ci ont aussi Xcode 26.
-    runs-on: macos-15
+    runs-on: ${{ inputs.machine || 'macos-15' }}
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
@@ -317,7 +322,7 @@ jobs:
   vitrine:
     # Grandes captures pour la fiche App Store, avec des affiches inventées. À la demande seulement.
     if: inputs.vitrine
-    runs-on: macos-15
+    runs-on: ${{ inputs.machine || 'macos-15' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
