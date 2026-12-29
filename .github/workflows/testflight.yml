@@ -12,6 +12,11 @@ on:
         description: Tout préparer sans rien envoyer à Apple
         type: boolean
         default: false
+      machine:
+        description: Machine GitHub, à changer quand l'une tarde
+        type: choice
+        options: [macos-15, macos-26]
+        default: macos-15
       achat:
         description: S'occuper seulement de l'achat Premium, sans envoyer de version
         type: choice
@@ -43,7 +48,7 @@ jobs:
   envoi:
     if: inputs.achat == 'non'
     # Les machines macos-26 se font attendre ; macos-15 a aussi Xcode 26.
-    runs-on: macos-15
+    runs-on: ${{ inputs.machine }}
     timeout-minutes: 40
     env:
       TEAM_ID: 5429J4LPRP
