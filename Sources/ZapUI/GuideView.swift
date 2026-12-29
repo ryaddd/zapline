@@ -464,7 +464,8 @@ private struct ProgrammeRow: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(programme.title).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
                         if showsChannel {
-                            Text("\(channel.name) · \(programme.start.dayName) \(programme.start.clock)").font(.subheadline).foregroundStyle(Theme.secondary).lineLimit(1)
+                            Text("\(programme.start.dayName), \(programme.start.clock)").font(.subheadline).lineLimit(1)
+                            Text(channel.name).font(.subheadline).foregroundStyle(Theme.secondary).lineLimit(1)
                         } else if let detail = programme.subtitle ?? programme.summary ?? programme.category {
                             Text(detail).font(.subheadline).foregroundStyle(Theme.secondary).lineLimit(isTarget ? 2 : 1).multilineTextAlignment(.leading)
                         }
