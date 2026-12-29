@@ -189,10 +189,10 @@ struct PlayerView: View {
                         #endif
                     } else {
                         if item.isEpisode { episodeButton(-1) }
-                        button("gobackward.10", "Reculer de 10 secondes") { controller.skip(-10) }
+                        button("gobackward.\(Int(controller.steps.back))", "Reculer de \(Int(controller.steps.back)) secondes") { controller.skip(-controller.steps.back) }
                     }
                     button(controller.phase == .playing ? "pause.fill" : "play.fill", "Lecture ou pause") { controller.togglePlay() }
-                    if !item.isLive { button("goforward.30", "Avancer de 30 secondes") { controller.skip(30) } }
+                    if !item.isLive { button("goforward.\(Int(controller.steps.forward))", "Avancer de \(Int(controller.steps.forward)) secondes") { controller.skip(controller.steps.forward) } }
                     if item.isEpisode { episodeButton(1) }
                     Spacer()
                     if item.isLive, showsRecordButton {
@@ -420,8 +420,8 @@ struct PlayerView: View {
             Button("") { controller.togglePlay(); reveal() }.keyboardShortcut(.space, modifiers: [])
             Button("") { zap(1) }.keyboardShortcut(.upArrow, modifiers: [])
             Button("") { zap(-1) }.keyboardShortcut(.downArrow, modifiers: [])
-            Button("") { item.channel != nil ? toggle(.channels) : controller.skip(-10) }.keyboardShortcut(.leftArrow, modifiers: [])
-            Button("") { item.isLive ? previousChannel() : controller.skip(30) }.keyboardShortcut(.rightArrow, modifiers: [])
+            Button("") { item.isLive ? toggle(.channels) : controller.skip(-controller.steps.back) }.keyboardShortcut(.leftArrow, modifiers: [])
+            Button("") { item.isLive ? previousChannel() : controller.skip(controller.steps.forward) }.keyboardShortcut(.rightArrow, modifiers: [])
             Button("") { controller.isMuted.toggle() }.keyboardShortcut("m", modifiers: [])
             Button("") { fullScreen.toggle() }.keyboardShortcut("f", modifiers: [])
             Button("") { changeVolume(0.1) }.keyboardShortcut(.upArrow, modifiers: .command)

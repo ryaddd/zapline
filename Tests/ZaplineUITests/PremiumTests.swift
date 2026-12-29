@@ -122,6 +122,27 @@ final class PremiumTests: XCTestCase {
         photo("guide-offre")
     }
 
+    /// Un replay arrive sans durée et sans pouvoir s'y déplacer, comme chez la plupart des fournisseurs.
+    func testReplayAvancer() {
+        launch("-demoPremium", "-demoCommandes", "-demoReplayServeur=http://127.0.0.1:8765/live/tnt.ts")
+        let position = app.staticTexts["position"]
+        func expect(_ format: String, _ message: String) {
+            let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: format), object: position)
+            XCTAssertEqual(XCTWaiter.wait(for: [done], timeout: 40), .completed, "\(message) : \(position.exists ? position.label : "absent")")
+        }
+        expect("label >= '0:02' AND label < '0:59'", "Le replay ne démarre pas")
+        XCTAssertTrue(app.staticTexts["2:00:00"].exists, "La durée de l'émission est absente")
+        let forward = app.buttons["Avancer de 60 secondes"].firstMatch
+        forward.tap()
+        forward.tap()
+        expect("label >= '2:02' AND label < '2:59'", "Le replay n'avance pas")
+        photo("replay-avance")
+        app.buttons["Reculer de 60 secondes"].firstMatch.tap()
+        expect("label >= '1:02' AND label < '1:59'", "Le replay ne recule pas")
+        app.sliders["Position"].firstMatch.adjust(toNormalizedSliderPosition: 0.4)
+        expect("label >= '35:00' AND label < '59:59'", "La barre ne déplace pas le replay")
+    }
+
     func testPremiumReplay() {
         launch("-demoPremium", "-demoCommandes")
         openYesterdayFilm()

@@ -395,12 +395,15 @@ public final class AppModel: ObservableObject {
     /// Revoir une émission fait partie de Premium, d'où qu'on le demande.
     func replay(_ programme: Programme, on channel: Channel) {
         guard premium.isActive else { return offer = .replay }
-        guard let url = resolver(channel.sourceID)?.replayURL(for: channel, programme: programme) else {
+        guard let catchup = channel.catchup, let resolver = self.resolver(channel.sourceID), let url = resolver.replayURL(for: channel, programme: programme) else {
             errorMessage = "Cette chaîne ne propose pas le replay."
             return
         }
         playing = PlayItem(id: "\(channel.id)@\(programme.id)", title: programme.title, subtitle: channel.name, urls: [url],
-                           channel: channel, isReplay: true)
+                           channel: channel,
+                           replay: ReplayTrack(length: programme.duration, step: StreamResolver.replayStep(of: catchup)) {
+                               resolver.replay(of: programme, on: channel, at: $0, leaving: $1)
+                           })
     }
 
     /// Demande au serveur ce qu'il a gardé d'une chaîne, une seule fois, quand le guide ne le dit pas.
@@ -649,6 +652,18 @@ public final class AppModel: ObservableObject {
             var channel = list[0]
             channel.locator = .direct(address)
             playing = PlayItem(id: channel.id, title: channel.name, urls: [address], channel: channel, zapList: list)
+        }
+        // `-demoReplayServeur=http://…` : un replay de deux heures sur un flux sans durée, à la minute près.
+        if let address = arguments.first(where: { $0.hasPrefix("-demoReplayServeur=") }).flatMap({ URL(string: String($0.dropFirst(19))) }) {
+            var channel = list[0]
+            channel.locator = .direct(address)
+            channel.catchup = Catchup(mode: .append, template: "?le={Y}{m}{d}{H}{M}", days: 7)
+            let start = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 / 3600).rounded(.down) * 3600 - 5 * 3600)
+            let programme = Programme(title: "Le journal", start: start, end: start.addingTimeInterval(7200))
+            Task {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                replay(programme, on: channel)
+            }
         }
         if arguments.contains("-demoPlayer") { playing = item(for: list[0], in: list) }
     }

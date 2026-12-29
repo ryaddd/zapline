@@ -106,6 +106,29 @@ final class ReplayTests: XCTestCase {
         XCTAssertEqual(url("http://a.test/live/u/p/9.ts", .xtream), "http://a.test/timeshift/u/p/60/2023-11-14:22-13/9.ts")
     }
 
+    func testMovingInsideReplay() {
+        // Commence à 22 h 13 min 20 s, dure une heure.
+        func move(_ mode: Catchup.Mode, to target: Double, from position: Double = 0, now: Date? = nil) -> (String, Double)? {
+            let link = mode == .xtream ? "http://a.test/live/u/p/9.ts" : "http://a.test/c"
+            return resolver().replay(of: programme, on: channel(link, Catchup(mode: mode, days: 3)), at: target, leaving: position, now: now ?? self.now)
+                .map { ($0.url.absoluteString, $0.start) }
+        }
+        let exact = move(.shift, to: 300, from: 180)
+        XCTAssertEqual(exact?.0, "http://a.test/c?utc=1700000300&lutc=1700010000")
+        XCTAssertEqual(exact?.1, 300)
+        // À la minute : 5 min 0 s tombe dans la minute 22 h 18, qui commence à 4 min 40 s ; il reste 56 minutes.
+        let minute = move(.xtream, to: 300, from: 180)
+        XCTAssertEqual(minute?.0, "http://a.test/timeshift/u/p/56/2023-11-14:22-18/9.ts")
+        XCTAssertEqual(minute?.1, 280)
+        // Avancer un peu ne revient jamais en arrière, et reculer recule.
+        XCTAssertEqual(move(.xtream, to: 295, from: 285)?.1, 340)
+        XCTAssertEqual(move(.xtream, to: 275, from: 285)?.1, 220)
+        XCTAssertEqual(move(.xtream, to: -10, from: 5)?.1, 0)
+        // Ni au-delà de la fin, ni au-delà de maintenant.
+        XCTAssertEqual(move(.shift, to: 9000)?.1, 3595)
+        XCTAssertEqual(move(.shift, to: 3000, now: programme.start.addingTimeInterval(600))?.1, 570)
+    }
+
     func testReplayWindow() {
         let target = channel("http://a.test/c", Catchup(mode: .shift, days: 1))
         XCTAssertTrue(StreamResolver.canReplay(programme, on: target, now: now))

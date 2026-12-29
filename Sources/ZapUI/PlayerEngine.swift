@@ -12,7 +12,8 @@ struct PlayItem: Identifiable, Equatable {
     /// Adresses à essayer dans l'ordre.
     var urls: [URL]
     var channel: Channel?
-    var isReplay = false
+    var isReplay: Bool { replay != nil }
+    var replay: ReplayTrack?
     var zapList: [Channel] = []
     var startAt: Double?
     /// Pour un épisode : sa série, qui donne les épisodes voisins.
@@ -22,6 +23,15 @@ struct PlayItem: Identifiable, Equatable {
     var isLive: Bool { channel != nil && !isReplay }
 
     static func == (a: PlayItem, b: PlayItem) -> Bool { a.id == b.id && a.urls == b.urls }
+}
+
+/// Un replay : sa durée vient du guide, et on s'y déplace en redemandant le flux à partir d'un autre moment.
+struct ReplayTrack {
+    let length: Double
+    /// Précision du serveur, en secondes.
+    let step: Double
+    /// Où aller, d'où l'on part ; rend l'adresse et l'endroit où elle commence vraiment.
+    let address: (Double, Double) -> (url: URL, start: Double)?
 }
 
 struct MediaTrack: Identifiable, Hashable {
@@ -61,6 +71,7 @@ protocol PlaybackEngine: AnyObject {
     var position: Double { get }
     /// 0 pour un direct.
     var duration: Double { get }
+    var canSeek: Bool { get }
     var audioTracks: [MediaTrack] { get }
     var subtitleTracks: [MediaTrack] { get }
     var selectedAudio: Int? { get set }
@@ -217,6 +228,7 @@ final class AppleEngine: PlaybackEngine {
         guard let seconds = player.currentItem?.duration.seconds, seconds.isFinite else { return 0 }
         return seconds
     }
+    var canSeek: Bool { duration > 0 }
     var isMuted: Bool { get { player.isMuted } set { player.isMuted = newValue } }
     var volume: Double { get { Double(player.volume) } set { player.volume = Float(newValue) } }
     var fit: VideoFit = .fit {
@@ -454,6 +466,7 @@ final class VLCEngine: PlaybackEngine {
 
     var position: Double { Double(player.time.intValue) / 1000 }
     var duration: Double { Double(player.media?.length.intValue ?? 0) / 1000 }
+    var canSeek: Bool { player.isSeekable && duration > 0 }
     var isMuted: Bool { get { player.audio?.isMuted ?? false } set { player.audio?.isMuted = newValue } }
     var volume: Double {
         get { Double(player.audio?.volume ?? 100) / 100 }

@@ -65,6 +65,10 @@ final class PlayerController: ObservableObject {
     private var loadingSince = Date()
     private var retries = 0
     private var pauseWanted = false
+    /// Replay : endroit de l'émission où commence le flux en cours, et déplacement demandé.
+    private var origin = 0.0
+    private var jump: Task<Void, Never>?
+    private var jumpedAt = Date.distantPast
     #if os(iOS)
     /// Réservée à Premium. Réglage « Continuer en petite fenêtre », actif au départ.
     static let windowKey = "petiteFenetre"
@@ -94,6 +98,8 @@ final class PlayerController: ObservableObject {
         if phase == .ended, engine is VLCEngine { shutEngine() }
         self.item = item
         retries = 0
+        origin = 0
+        cancelJump()
         clock.duration = 0
         tracks = TrackState()
         wantedTracks = nil
@@ -177,6 +183,7 @@ final class PlayerController: ObservableObject {
     /// Relance le flux en cours au même endroit, avec un moteur neuf.
     private func restart() {
         guard let item, let current else { return }
+        if item.isReplay { return go(to: clock.position, delay: 0) }
         stopRecording()
         let place = item.isLive ? nil : clock.position
         wantedTracks = tracks
@@ -187,7 +194,7 @@ final class PlayerController: ObservableObject {
 
     private func start(_ attempt: Attempt, of item: PlayItem, at place: Double?) {
         current = attempt
-        clock.position = place ?? 0
+        clock.position = origin + (place ?? 0)
         phase = .loading
         loadingSince = Date()
         if (engine is VLCEngine) != attempt.useVLC || engine == nil {
@@ -253,6 +260,7 @@ final class PlayerController: ObservableObject {
 
     func retry() {
         guard let item else { return }
+        if item.isReplay { return go(to: phase == .ended && reachedEnd ? 0 : clock.position, delay: 0) }
         if phase == .ended { shutEngine() }
         retries = 0
         attempts = Self.plan(item.urls)
@@ -268,18 +276,22 @@ final class PlayerController: ObservableObject {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 guard let self, let engine = self.engine else { return }
                 // VLC ne signale pas toujours la fin du chargement : si la position avance, c'est que ça joue.
+                // Un déplacement est en route : l'horloge montre déjà l'arrivée.
+                guard self.jump == nil else { continue }
                 let before = self.clock.position
-                let advance = engine.position - before
+                // Juste après un déplacement, le moteur peut encore donner la position du flux précédent.
+                let place = self.jumpedAt.timeIntervalSinceNow > -3 ? 0 : engine.position
+                let advance = self.origin + place - before
                 if self.phase == .loading, advance > 0.2, advance < 3 { self.handle(.playing) }
                 // Avant de jouer, un moteur neuf annonce zéro : on garde la position de départ.
-                if engine.position > 0 || self.clock.position < 1 { self.clock.position = engine.position }
+                if place > 0 || self.clock.position < 1 { self.clock.position = self.origin + place }
                 self.refreshTracks(of: engine)
                 #if os(iOS)
                 (engine as? VLCEngine)?.refreshWindow()
                 #endif
                 // VLC ignore le volume tant que le son n'a pas démarré : on le lui redonne.
                 if abs(engine.volume - self.volume) > 0.02 { engine.volume = self.volume }
-                self.clock.duration = engine.duration
+                self.clock.duration = self.item?.replay?.length ?? engine.duration
                 // Ni toujours la fin (le moteur d'Apple, si) : une vidéo arrêtée sur ses dernières secondes est finie.
                 stillness = self.clock.position == before ? stillness + 1 : 0
                 if engine is VLCEngine, stillness >= 5, self.item?.isLive == false, self.phase == .playing || self.phase == .loading,
@@ -338,9 +350,49 @@ final class PlayerController: ObservableObject {
 
     func seek(to seconds: Double) {
         let target = min(max(0, seconds), max(0, clock.duration - 1))
+        if let replay = item?.replay {
+            // Un vrai fichier se parcourt normalement ; sinon, on redemande le flux au serveur.
+            let place = target - origin
+            guard jump == nil, replay.step < 60, let engine, engine.canSeek, place >= 0, place < engine.duration - 1 else { return go(to: target) }
+        }
         clock.position = target
-        engine?.seek(to: target)
+        engine?.seek(to: target - origin)
     }
+
+    /// Rouvre le replay à un autre moment. Plusieurs appuis de suite ne font qu'une demande au serveur.
+    private func go(to target: Double, delay: Double = 0.5) {
+        guard let item, let replay = item.replay else { return }
+        let leaving = jump == nil ? clock.position : origin
+        if jump == nil { origin = leaving }
+        jump?.cancel()
+        clock.position = target
+        phase = .loading
+        loadingSince = Date()
+        jump = Task { [weak self] in
+            if delay > 0 { try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000)) }
+            guard !Task.isCancelled, let self, self.item == item else { return }
+            self.jump = nil
+            guard let found = replay.address(target, leaving) else { return self.phase = .failed("Impossible d'aller à cet endroit") }
+            self.stopRecording()
+            self.wantedTracks = self.tracks
+            self.restartedAt = Date()
+            // Un moteur neuf : celui d'avant garde parfois un reste du flux précédent.
+            self.shutEngine()
+            self.origin = found.start
+            self.jumpedAt = Date()
+            self.attempts = Self.plan([found.url])
+            self.next()
+        }
+    }
+
+    private func cancelJump() {
+        jump?.cancel()
+        jump = nil
+        jumpedAt = .distantPast
+    }
+
+    /// Pas des boutons reculer et avancer.
+    var steps: (back: Double, forward: Double) { (item?.replay?.step ?? 1) >= 60 ? (60, 60) : (10, 30) }
 
     func skip(_ seconds: Double) {
         guard clock.duration > 0 else { return }
@@ -380,6 +432,7 @@ final class PlayerController: ObservableObject {
         saveProgress()
         stopRecording()
         ticker?.cancel()
+        cancelJump()
         #if os(iOS)
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
