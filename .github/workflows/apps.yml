@@ -60,6 +60,19 @@ jobs:
         timeout-minutes: 16
         shell: bash
         run: |
+          # Si l'app occupe le processeur sans répondre, on garde la trace de ce qu'elle fait.
+          surveiller() {
+            set +e; n=0; vu=0
+            while [ $n -lt 4 ]; do
+              sleep 5
+              P=$(pgrep -f 'Zapelio.app/Zapelio' | head -1); [ -n "$P" ] || { vu=0; continue; }
+              C=$(ps -o %cpu= -p "$P" | cut -d. -f1 | tr -d ' ')
+              [ "${C:-0}" -ge 90 ] && vu=$((vu+1)) || vu=0
+              if [ $vu -ge 4 ]; then n=$((n+1)); vu=0; sample "$P" 3 -file "/tmp/fige-$n.txt" >/dev/null 2>&1; fi
+            done
+          }
+          surveiller & SURVEILLE=$!
+          trap 'kill $SURVEILLE || true; uptime; for f in /tmp/fige-*.txt; do [ -f "$f" ] && { echo "== $f"; sed -n "/Call graph/,\$p" "$f" | head -70 | cut -c1-200; }; done; true' EXIT
           xcodebuild test-without-building -only-testing:ZaplineUITests/GestesTests -project Zapline.xcodeproj -scheme Zapline -destination "id=$ID" -derivedDataPath build -clonedSourcePackagesDirPath paquets 2>&1 | grep -E "CAPTURE:|Test Case|error:|\\*\\* TEST"
       - name: Lancer et photographier
         if: always()
@@ -67,6 +80,8 @@ jobs:
         run: |
           sim() { d=$1; shift; perl -e 'alarm shift; exec @ARGV' "$d" xcrun simctl "$@"; }
           mkdir captures
+          # Fichier servi par la machine : GitHub refuse parfois (erreur 429).
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory Tests/Media >/dev/null 2>&1 &
           photo() {
             nom=$1; shift
             echo "== $nom"
@@ -94,7 +109,7 @@ jobs:
           photo lecteur -demo -demoPlayer -demoCommandes
           photo paysage -demo -demoPlayer -demoCommandes -demoPleinEcran
           photo liste -demo -demoPlayer -demoListe
-          photo hors-ligne -demo "-essaiTelechargement=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/Tests/Media/demo.mp4"
+          photo hors-ligne -demo "-essaiTelechargement=http://127.0.0.1:8765/demo.mp4"
           DONNEES=$(sim 60 get_app_container "$ID" fr.zapline.app data)
           # Le simulateur peut mettre plus d'une minute à livrer un téléchargement d'arrière-plan.
           for i in $(seq 90); do ls "$DONNEES/Library/Application Support/Zapline/Downloads/"*.mp4 >/dev/null 2>&1 && break; sleep 1; done
