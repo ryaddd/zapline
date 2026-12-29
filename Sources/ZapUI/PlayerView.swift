@@ -15,7 +15,7 @@ struct PlayerView: View {
     #else
     @State private var showVolume = false
     @ObservedObject private var premium = Premium.shared
-    @State private var showsPremium = false
+    @State private var offer: PremiumView.Reason?
     #endif
     @State private var panel: Panel?
     @State private var hideTask: Task<Void, Never>?
@@ -120,7 +120,7 @@ struct PlayerView: View {
             }
         }
         #if os(iOS)
-        .sheet(isPresented: $showsPremium) { PremiumView(reason: .window) }
+        .sheet(item: $offer) { PremiumView(reason: $0) }
         .onChange(of: premium.isActive) { _ in controller.refreshWindowAccess() }
         #endif
         #if DEBUG && os(iOS)
@@ -153,7 +153,7 @@ struct PlayerView: View {
                 if item.isLive { FavoriteButton(id: item.id) }
                 button("pip.enter", "Image dans l'image") {
                     #if os(iOS)
-                    guard premium.isActive else { return showsPremium = true }
+                    guard premium.isActive else { return offer = .window }
                     #endif
                     controller.togglePictureInPicture()
                 }
@@ -268,7 +268,13 @@ struct PlayerView: View {
                         }
                         .font(.caption.monospacedDigit())
                         if StreamResolver.canReplay(programme, on: channel, now: now) {
-                            Button { model.replay(programme, on: channel) } label: { Label("Depuis le début", systemImage: "backward.end.fill") }
+                            Button {
+                                #if os(iOS)
+                                // Le lecteur couvre l'écran principal : l'offre s'ouvre ici.
+                                guard premium.isActive else { return offer = .replay }
+                                #endif
+                                model.replay(programme, on: channel)
+                            } label: { Label("Depuis le début", systemImage: "backward.end.fill") }
                                 .buttonStyle(.bordered).controlSize(.small)
                         }
                     }

@@ -31,7 +31,7 @@ achat ||= appel(:Post, '/v2/inAppPurchases', {
 })
 id = achat['id']
 
-TEXTE = 'Listes, téléchargements et petite fenêtre'
+TEXTE = 'Listes, hors ligne, replay, petite fenêtre'
 textes = appel(:Get, "/v2/inAppPurchases/#{id}/inAppPurchaseLocalizations")
 if textes.empty?
   appel(:Post, 'inAppPurchaseLocalizations', {

@@ -113,6 +113,28 @@ final class ReplayTests: XCTestCase {
         XCTAssertFalse(StreamResolver.canReplay(programme, on: target, now: programme.start.addingTimeInterval(-5)))
     }
 
+    func testPastProgrammesFallBack() {
+        let target = channel("http://a.test/c", Catchup(mode: .shift, days: 1))
+        let hour = Date(timeIntervalSince1970: 1_699_999_200)
+        let now = hour.addingTimeInterval(2.5 * 3600)
+        func shown(_ guide: Guide, _ archive: [Programme] = [], on channel: Channel, at start: Date) -> [Programme] {
+            Replay.programmes(guide: guide, archive: archive, channel: channel, from: start, to: start.addingTimeInterval(3 * 3600), now: now)
+        }
+        let film = Programme(title: "Film", start: hour, end: hour.addingTimeInterval(3600))
+        let known = Guide(programmes: [:], idsByName: [:])
+        // Sans guide : des tranches d'une heure déjà finies, puis la liste du serveur dès qu'elle existe.
+        XCTAssertEqual(shown(known, on: target, at: hour).map(\.start), [hour, hour.addingTimeInterval(3600)])
+        XCTAssertEqual(shown(known, [film], on: target, at: hour), [film])
+        // Le guide passe toujours en premier, et rien n'est inventé au-delà de ce qui est gardé, dans le futur, ou sans replay.
+        let guide = Guide(programmes: ["x": [film]], idsByName: [target.name.channelKey: "x"])
+        XCTAssertEqual(shown(guide, [Programme(title: "Autre", start: hour, end: now)], on: target, at: hour), [film])
+        XCTAssertTrue(shown(known, on: target, at: hour.addingTimeInterval(-3 * 86_400)).isEmpty)
+        XCTAssertTrue(shown(known, on: target, at: now.addingTimeInterval(3600)).isEmpty)
+        var plain = target
+        plain.catchup = nil
+        XCTAssertTrue(shown(known, on: plain, at: hour).isEmpty)
+    }
+
     func testLiveAddresses() {
         XCTAssertEqual(resolver().urls(for: .xtreamLive(id: "5")).map(\.absoluteString),
                        ["http://h.test:8080/live/u/p/5.ts", "http://h.test:8080/live/u/p/5.m3u8"])
@@ -183,6 +205,17 @@ final class XtreamTests: XCTestCase {
         XCTAssertNil(catalog.channels[0].logo)
         XCTAssertEqual(catalog.channels[0].catchup, Catchup(mode: .xtream, days: 5))
         XCTAssertTrue(catalog.movies.isEmpty)
+    }
+
+    func testArchive() async throws {
+        let title = Data("Journal & météo".utf8).base64EncodedString()
+        let found = try await client(["get_simple_data_table": """
+        {"epg_listings":[{"title":"\(title)","description":"","start_timestamp":"1700000000","stop_timestamp":1700003600,"has_archive":1},
+        {"title":"\(title)","start_timestamp":"1700003600","stop_timestamp":"1700007200","has_archive":0},{"title":"x"}]}
+        """]).archive(streamID: "10")
+        XCTAssertEqual(found, [Programme(title: "Journal & météo", start: Date(timeIntervalSince1970: 1_700_000_000), end: Date(timeIntervalSince1970: 1_700_003_600))])
+        let empty = try await client(["get_simple_data_table": "[]"]).archive(streamID: "10")
+        XCTAssertTrue(empty.isEmpty)
     }
 
     func testEpisodesInBothShapes() async throws {

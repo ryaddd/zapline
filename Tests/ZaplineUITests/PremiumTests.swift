@@ -77,6 +77,38 @@ final class PremiumTests: XCTestCase {
         XCTAssertTrue(app.buttons["Télécharger"].waitForExistence(timeout: 5), "Le téléchargement est parti sans Premium")
     }
 
+    /// De l'accueil à une émission d'hier soir : visible en gratuit, lisible seulement en Premium.
+    private func openYesterdayFilm() {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Guide et replay")).firstMatch.tap()
+        let yesterday = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Hier")).firstMatch
+        XCTAssertTrue(yesterday.waitForExistence(timeout: 20), "Le jour d'hier est absent")
+        photo("replay-aujourdhui")
+        yesterday.tap()
+        let film = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Revoir, 20:45")).firstMatch
+        XCTAssertTrue(film.waitForExistence(timeout: 10), "Le film du soir est absent")
+        photo("replay-hier")
+        film.tap()
+        let replay = app.buttons["Voir le replay"]
+        XCTAssertTrue(replay.waitForExistence(timeout: 10), "Le bouton du replay est absent")
+        photo("replay-fiche")
+        replay.tap()
+    }
+
+    func testGratuitReplayRefuse() {
+        launch()
+        openYesterdayFilm()
+        XCTAssertTrue(app.staticTexts["Le replay fait partie de Premium. Le guide reste gratuit."].waitForExistence(timeout: 20), "L'offre ne s'ouvre pas")
+        photo("replay-offre")
+    }
+
+    func testPremiumReplay() {
+        launch("-demoPremium", "-demoCommandes")
+        openYesterdayFilm()
+        XCTAssertTrue(app.staticTexts["Ciné Nuit"].waitForExistence(timeout: 20), "Le lecteur ne s'ouvre pas")
+        sleep(4)
+        photo("replay-lecture")
+    }
+
     /// Le simulateur n'a pas d'app de mail : l'adresse doit alors être proposée.
     func testSignalerUnProbleme() {
         launch("-ecran=Réglages")

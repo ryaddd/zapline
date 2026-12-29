@@ -157,6 +157,19 @@ public struct XtreamClient: Sendable {
                             duration: string(info["duration"]), backdrop: link(backdrop))
     }
 
+    /// Les programmes d'une chaîne, jours passés compris. Beaucoup de guides XMLTV, eux, ne commencent qu'aujourd'hui.
+    public func archive(streamID: String) async throws -> [Programme] {
+        let data = try await fetch(apiURL(action: "get_simple_data_table", ["stream_id": streamID]))
+        let root = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let items = (root?["epg_listings"] as? [Any] ?? []).compactMap { $0 as? [String: Any] }
+        // Le serveur marque souvent ce qu'il a vraiment gardé.
+        let kept = items.filter { int($0["has_archive"]) == 1 }
+        return (kept.isEmpty ? items : kept).compactMap { item -> Programme? in
+            guard let start = date(item["start_timestamp"]), let end = date(item["stop_timestamp"]), end > start else { return nil }
+            return Programme(title: base64(item["title"]) ?? "Programme sans titre", summary: base64(item["description"]), start: start, end: end)
+        }
+    }
+
     private func categories(_ action: String) async throws -> [String: String] {
         try await list(action).reduce(into: [:]) { names, item in
             if let id = string(item["category_id"]), let name = string(item["category_name"]) { names[id] = name }
@@ -181,6 +194,13 @@ private func string(_ value: Any?) -> String? {
     default: text = nil
     }
     return text?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
+}
+
+/// Titres et résumés arrivent en base64, sauf sur quelques serveurs.
+private func base64(_ value: Any?) -> String? {
+    guard let text = string(value) else { return nil }
+    guard let decoded = Data(base64Encoded: text).flatMap({ String(data: $0, encoding: .utf8) }) else { return text }
+    return decoded.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
 }
 
 private func int(_ value: Any?) -> Int? { string(value).flatMap { Int($0) } }

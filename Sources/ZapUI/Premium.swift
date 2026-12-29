@@ -108,7 +108,10 @@ final class Premium: ObservableObject {
 }
 
 struct PremiumView: View {
-    enum Reason { case playlists, downloads, window }
+    enum Reason: String, Identifiable {
+        case playlists, downloads, replay, window
+        var id: String { rawValue }
+    }
 
     @ObservedObject private var premium = Premium.shared
     @Environment(\.dismiss) private var dismiss
@@ -126,6 +129,7 @@ struct PremiumView: View {
                     VStack(alignment: .leading, spacing: 16) {
                         feature("rectangle.stack.badge.plus", "Plusieurs listes", "Ajoute autant de listes que tu veux et passe de l'une à l'autre.")
                         feature("arrow.down.circle", "Téléchargements", "Garde tes films et tes épisodes pour les regarder sans connexion.")
+                        feature("clock.arrow.circlepath", "Replay", "Tu as raté un film ou une émission ? Reviens en arrière dans le guide et regarde-les, sur les chaînes que ton fournisseur enregistre.")
                         feature("pip", "Petite fenêtre", "Sur iPhone et iPad, la vidéo continue dans un coin de l'écran quand tu sors de l'app.")
                         feature("macbook.and.iphone", "Tous tes appareils", "iPhone, iPad et Mac, avec le même compte Apple.")
                     }
@@ -151,6 +155,7 @@ struct PremiumView: View {
         switch reason {
         case .playlists: return "La version gratuite permet une seule liste. Premium lève cette limite."
         case .downloads: return "Les téléchargements font partie de Premium."
+        case .replay: return "Le replay fait partie de Premium. Le guide reste gratuit."
         case .window: return "La petite fenêtre fait partie de Premium."
         case nil: return "Tout Zapelio, sans limite."
         }

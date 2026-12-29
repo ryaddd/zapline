@@ -18,6 +18,12 @@ public final class AppModel: ObservableObject {
     @Published private(set) var library = UserLibrary()
     @Published private(set) var busy: String?
     @Published var errorMessage: String?
+    /// Émissions passées données par le serveur, par chaîne.
+    @Published private(set) var archives: [String: [Programme]] = [:]
+    /// Nombre de jours que l'on peut remonter ; zéro si aucune chaîne n'est enregistrée.
+    private(set) var replayDays = 0
+    /// Écran d'achat à montrer, pour cette raison.
+    @Published var offer: PremiumView.Reason?
     /// Lecture plein cadre en cours.
     @Published var playing: PlayItem? { didSet { holdDownloads() } }
 
@@ -127,6 +133,7 @@ public final class AppModel: ObservableObject {
     }
 
     func refreshAll() async {
+        archives = [:]
         for source in sources where source.kind != .file { await refresh(source) }
         await loadGuides(force: true)
     }
@@ -229,6 +236,7 @@ public final class AppModel: ObservableObject {
         seriesByID = Dictionary(allSeries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         recentMovies = Array(allMovies.filter { $0.addedAt != nil }.sorted { $0.addedAt! > $1.addedAt! }.prefix(24))
         recentSeries = Array(allSeries.filter { $0.updatedAt != nil }.sorted { $0.updatedAt! > $1.updatedAt! }.prefix(24))
+        replayDays = min(14, all.compactMap { $0.catchup?.days }.max() ?? 0)
         channels = all
         movies = allMovies
         series = allSeries
@@ -384,13 +392,24 @@ public final class AppModel: ObservableObject {
         playing = item
     }
 
+    /// Revoir une émission fait partie de Premium, d'où qu'on le demande.
     func replay(_ programme: Programme, on channel: Channel) {
+        guard premium.isActive else { return offer = .replay }
         guard let url = resolver(channel.sourceID)?.replayURL(for: channel, programme: programme) else {
             errorMessage = "Cette chaîne ne propose pas le replay."
             return
         }
         playing = PlayItem(id: "\(channel.id)@\(programme.id)", title: programme.title, subtitle: channel.name, urls: [url],
                            channel: channel, isReplay: true)
+    }
+
+    /// Demande au serveur ce qu'il a gardé d'une chaîne, une seule fois, quand le guide ne le dit pas.
+    func loadArchive(of channel: Channel) async {
+        guard archives[channel.id] == nil, case .xtreamLive(let id) = channel.locator,
+              let client = secrets[channel.sourceID].flatMap({ XtreamClient(secret: $0) }) else { return }
+        let found = try? await client.archive(streamID: id)
+        guard !Task.isCancelled else { return }
+        archives[channel.id] = found ?? []
     }
 
     func play(_ movie: Movie) {
@@ -502,7 +521,7 @@ public final class AppModel: ObservableObject {
         let sample = Bundle.main.url(forResource: "demo", withExtension: format) ?? URL(string: "https://example.com/demo.m3u8")!
         var list = names.enumerated().map { index, name in
             Channel(id: "\(source.id.uuidString)/live/\(index)", sourceID: source.id, number: index + 1, name: name, group: groups[index],
-                    epgID: "c\(index)", locator: .direct(sample), catchup: index % 2 == 0 ? Catchup(mode: .shift, days: 7) : nil)
+                    epgID: "c\(index)", locator: .direct(sample), catchup: index % 2 == 0 || launch.contains("-vitrine") ? Catchup(mode: .shift, days: 7) : nil)
         }
         // `-demoBouquets` : assez de catégories pour devoir faire défiler.
         if launch.contains("-demoBouquets") {
@@ -526,9 +545,29 @@ public final class AppModel: ObservableObject {
                 start = end
             }
         }
+        // Les sept jours passés, pour le replay.
+        let films = ["Le dernier phare", "Les vagabonds", "Orage", "Abysses", "Retour à Brume", "Contre-jour", "Dernier métro pour l'aube"]
+        let evenings = ["La grande soirée", "Les falaises", "", "Match du soir", "Terres sauvages", "Les petits robots", "Concert au phare",
+                        "Nos villages", "Le grand débat", "", "Le duel des chefs", "Escale à Lisbonne"]
+        let hours = [7.0, 9, 12, 13, 15.5, 18, 19.5, 20.75, 22.75, 24]
+        for back in 1...7 {
+            guard let day = Calendar.current.date(byAdding: .day, value: -back, to: Calendar.current.startOfDay(for: Date())) else { continue }
+            for index in names.indices {
+                let shift = [5.0, -10, 0, 15][index % 4] * 60
+                for slot in 0..<(hours.count - 1) {
+                    let start = day.addingTimeInterval(hours[slot] * 3600 + shift)
+                    let end = min(day.addingTimeInterval(hours[slot + 1] * 3600 + shift), base)
+                    guard end > start else { continue }
+                    let isFilm = slot == 7 && evenings[index].isEmpty
+                    let title = isFilm ? films[(back + index) % films.count] : slot == 7 ? evenings[index] : titles[(index + slot + back) % titles.count]
+                    let text = isFilm ? "Une nuit de tempête, un gardien et un secret que la mer gardait depuis trente ans." : "Programme de démonstration."
+                    xml += "<programme channel=\"c\(index)\" start=\"\(formatter.string(from: start))\" stop=\"\(formatter.string(from: end))\"><title>\(title)</title><desc>\(text)</desc></programme>"
+                }
+            }
+        }
         let file = store.url("demo.xml")
         try? Data((xml + "</tv>").utf8).write(to: file)
-        guide = (try? GuideLoader.load(file: file, channels: list, from: base.addingTimeInterval(-3600), to: base.addingTimeInterval(86_400))) ?? Guide()
+        guide = (try? GuideLoader.load(file: file, channels: list, from: base.addingTimeInterval(-8 * 86_400), to: base.addingTimeInterval(86_400))) ?? Guide()
         sources = [source]
         let movieTitles = ["L'heure bleue", "Marée haute", "Le dernier phare", "Nord", "Les vagabonds", "Orage", ProcessInfo.processInfo.arguments.contains("-vitrine") ? "La nuit des longs rivages" : "La nuit des longs rivages (MULTI) FHD", "Abysses", "Sable", "Retour à Brume", "Zénith", "Contre-jour", "Le col", "Dernier métro pour l'aube"]
         let movieGroups = ["FILMS RÉCEMMENT AJOUTÉS", "ANIMATION | FAMILIAL | ENFANTS", "DRAME", "COMÉDIE"]

@@ -151,7 +151,7 @@ struct SettingsView: View {
                 if premium.isActive {
                     Label("Premium est actif", systemImage: "checkmark.seal.fill").foregroundStyle(Theme.accent)
                 } else {
-                    Text("Plusieurs listes, téléchargements et petite fenêtre : un seul paiement, accès à vie.").foregroundStyle(Theme.secondary)
+                    Text("Plusieurs listes, téléchargements, replay et petite fenêtre : un seul paiement, accès à vie.").foregroundStyle(Theme.secondary)
                     Button("Découvrir Premium") {
                         reason = nil
                         showsPremium = true

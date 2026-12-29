@@ -98,7 +98,7 @@ struct HomeView: View {
         }
         HStack(spacing: 12) {
             tile("Téléchargements", Section.downloads.icon) { open(.downloads) }
-            tile("Guide TV", Section.guide.icon) { open(.guide) }
+            tile(Section.guide.rawValue, Section.guide.icon, detail: "Revois ce que tu as raté") { open(.guide) }
         }
         HStack(spacing: 12) {
             tile("Compte", Section.account.icon) { open(.account) }
@@ -116,12 +116,13 @@ struct HomeView: View {
         #endif
     }
 
-    private func tile(_ title: String, _ icon: String, count: Int? = nil, isMain: Bool = false, action: @escaping () -> Void) -> some View {
+    private func tile(_ title: String, _ icon: String, count: Int? = nil, detail: String? = nil, isMain: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: isMain ? 12 : 7) {
                 Image(systemName: icon).font(.system(size: isMain ? 52 : 26, weight: .medium))
                 Text(title).font(isMain ? .title.bold() : .headline).lineLimit(1).minimumScaleFactor(0.7)
                 if let count { Text(count.formatted()).font(.caption.monospacedDigit()).opacity(0.7) }
+                if let detail { Text(detail).font(.caption).foregroundStyle(Theme.accent).lineLimit(1).minimumScaleFactor(0.7) }
             }
             .padding(8)
             .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -3,7 +3,7 @@ import SwiftUI
 import ZapCore
 
 enum Section: String, CaseIterable, Identifiable {
-    case home = "Accueil", live = "Direct", guide = "Guide TV", movies = "Films", series = "Séries", search = "Recherche"
+    case home = "Accueil", live = "Direct", guide = "Guide et replay", movies = "Films", series = "Séries", search = "Recherche"
     case downloads = "Téléchargements", account = "Compte", settings = "Réglages"
 
     var id: String { rawValue }
@@ -11,7 +11,7 @@ enum Section: String, CaseIterable, Identifiable {
         switch self {
         case .home: return "house"
         case .live: return "tv"
-        case .guide: return "calendar"
+        case .guide: return "calendar.badge.clock"
         case .movies: return "film"
         case .series: return "rectangle.stack"
         case .search: return "magnifyingglass"
@@ -34,7 +34,7 @@ public struct RootView: View {
 
     public init() {
         #if DEBUG
-        // Les captures automatiques choisissent leur écran : `-ecran=Guide TV`.
+        // Les captures automatiques choisissent leur écran : `-ecran=Guide et replay`.
         // En un seul mot : sur Mac, un argument sans tiret est pris pour un document à ouvrir.
         if let argument = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("-ecran=") }) {
             let wanted = Section(rawValue: String(argument.dropFirst(7))) ?? .home
@@ -83,6 +83,7 @@ public struct RootView: View {
             FullScreen().toggle()
         }
         #endif
+        .sheet(item: $model.offer) { PremiumView(reason: $0) }
         .alert("Oups", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
