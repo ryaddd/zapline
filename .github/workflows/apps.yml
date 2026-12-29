@@ -260,12 +260,10 @@ jobs:
             grep -aE "ESSAI|video decoder module|vout display module|blend|croppadd|OSD/Sub|chroma|video filter|converter|late|vt " "puce-$nom.log" | cut -c1-200 | uniq | head -70
             [ -f "$D/$nom.jpg" ] && { sips --resampleHeight 540 "$D/$nom.jpg" --out petite.jpg >/dev/null; echo "CAPTURE:puce-$nom:$(base64 -i petite.jpg | tr -d '\n')"; } || echo "pas d'image"
           }
-          essai sans-filtre -sansFiltre
-          essai avec-filtre
+          essai sous-titres
           python3 -m http.server 8765 --bind 127.0.0.1 --directory Tests/Media >/dev/null 2>&1 &
           essai tnt "-demoDirect=http://127.0.0.1:8765/live/tnt.ts"
-          essai hdr-sans-filtre -demoHDR -sansFiltre
-          essai hdr-avec-filtre -demoHDR
+          essai hdr -demoHDR
       - name: Lancer et photographier
         timeout-minutes: 18
         run: |

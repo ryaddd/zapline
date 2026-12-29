@@ -343,10 +343,6 @@ final class VLCEngine: PlaybackEngine {
     }
     #endif
 
-    /// Un filtre qui ne change rien, mais qui fait sortir les images de la puce vidéo :
-    /// sans lui, VLC ne sait pas y dessiner les sous-titres.
-    private static let plainImages = ":video-filter=croppadd"
-
     private static func options(_ subtitleSize: SubtitleSize) -> [String] {
         // Sur Mac, VLCKit demande une pause à la fin des vidéos : on ne saurait jamais qu'elles sont finies.
         ["--no-play-and-pause", "--sub-text-scale=\(subtitleSize.rawValue)"]
@@ -366,6 +362,7 @@ final class VLCEngine: PlaybackEngine {
             let layer = AVSampleBufferDisplayLayer()
             let sink = VLCImageSink(layer: layer)
             testLayer = layer
+            testSink = sink
             if sink.attach(to: player) {
                 prepare()
                 return
@@ -377,6 +374,7 @@ final class VLCEngine: PlaybackEngine {
     }
     #if DEBUG
     private var testLayer: AVSampleBufferDisplayLayer?
+    private var testSink: VLCImageSink?
     #endif
     #endif
 
@@ -441,9 +439,9 @@ final class VLCEngine: PlaybackEngine {
         media.addOption(":network-caching=1500")
         media.addOption(":http-reconnect")
         #if os(iOS)
-        if showsOwnImages { media.addOption(Self.plainImages) }
+        images.setMedia(media)
         #elseif DEBUG
-        if testLayer != nil, !ProcessInfo.processInfo.arguments.contains("-sansFiltre") { media.addOption(Self.plainImages) }
+        testSink?.setMedia(media)
         #endif
         media.addOption(":http-user-agent=\(userAgent)")
         if let referrer { media.addOption(":http-referrer=\(referrer)") }

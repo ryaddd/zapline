@@ -159,7 +159,8 @@ final class VLCImageSink: @unchecked Sendable {
     /// VLCKit est fixé à la 3.6.0 dans `Package.swift` : à revérifier si on en change.
     private struct Format {
         let width, height: Int
-        var pixelRatio = (1, 1)
+        /// Taille réelle côté VLC, bords cachés compris.
+        var area = 0
         var primaries = 0, transfer = 0, space = 0
         var isFullRange = false
 
@@ -170,8 +171,7 @@ final class VLCImageSink: @unchecked Sendable {
             width = max(2, (isSane ? visible.0 : full.0) & ~1)
             height = max(2, (isSane ? visible.1 : full.1) & ~1)
             guard isSane else { return }
-            let ratio = (Int(values[7]), Int(values[8]))
-            if ratio.0 > 0, ratio.1 > 0, (0.2...5).contains(Double(ratio.0) / Double(ratio.1)) { pixelRatio = ratio }
+            area = full.0 * full.1
             primaries = Int(values[24])
             transfer = Int(values[25])
             space = Int(values[26])
@@ -187,6 +187,37 @@ final class VLCImageSink: @unchecked Sendable {
     private var spare: UnsafeMutableRawPointer?
     private var planeOffset = 0
     private var attachments: [CFString: Any] = [:]
+    private var isPacked = false
+    private var strides = (0, 0)
+    private var stretch = (1, 1)
+    private var pixelRatio = (1, 1)
+    private var frames = 0
+    private var media: VLCMedia?
+
+    /// La vidéo en cours : ses pistes disent s'il y a des sous-titres, et la forme de ses pixels.
+    func setMedia(_ media: VLCMedia) {
+        lock.lock()
+        self.media = media
+        pixelRatio = (1, 1)
+        frames = 0
+        lock.unlock()
+    }
+
+    private var tracks: [[String: Any]] { media?.tracksInformation as? [[String: Any]] ?? [] }
+
+    /// Les chaînes de la TNT ont souvent des pixels plus larges que hauts, et VLC l'apprend parfois en route.
+    private func readPixelRatio() {
+        frames += 1
+        guard frames < 50 || frames % 50 == 0,
+              let video = tracks.first(where: { $0[VLCMediaTracksInformationType] as? String == VLCMediaTracksInformationTypeVideo }),
+              let across = (video[VLCMediaTracksInformationSourceAspectRatio] as? NSNumber)?.intValue,
+              let down = (video[VLCMediaTracksInformationSourceAspectRatioDenominator] as? NSNumber)?.intValue,
+              across > 0, down > 0, (0.2...5).contains(Double(across) / Double(down)) else { return }
+        #if DEBUG
+        if pixelRatio != (across, down) { NSLog("%@", "ESSAI PIXELS \(across):\(down) image \(frames)") }
+        #endif
+        pixelRatio = (across, down)
+    }
 
     init(layer: AVSampleBufferDisplayLayer) { self.layer = layer }
 
@@ -238,30 +269,44 @@ final class VLCImageSink: @unchecked Sendable {
         let kind = isDeep
             ? (format.isFullRange ? kCVPixelFormatType_420YpCbCr10BiPlanarFullRange : kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange)
             : (format.isFullRange ? kCVPixelFormatType_420YpCbCr8BiPlanarFullRange : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
+        // VLC ne sait pas dessiner les sous-titres sur une image restée dans la puce vidéo. Il ne les dessine après
+        // l'en avoir sortie que si nous demandons une image plus grande : deux lignes de plus suffisent.
+        // Il ne sait pas non plus dessiner sur du P010 : le 10 bits arrive alors en trois plans, réunis dans `end`.
+        let isLate = name.hasPrefix("CVP") && tracks.contains { $0[VLCMediaTracksInformationType] as? String == VLCMediaTracksInformationTypeText }
+        let rows = isLate ? max(format.height, (format.area / format.width + 1) & ~1) + 2 : format.height
+        isPacked = isLate && isDeep
+        stretch = (rows, format.height)
         let wanted: [CFString: Any] = [
             kCVPixelBufferPixelFormatTypeKey: kind,
             kCVPixelBufferWidthKey: format.width,
-            kCVPixelBufferHeightKey: format.height,
+            kCVPixelBufferHeightKey: rows,
             kCVPixelBufferIOSurfacePropertiesKey: [:] as [String: Any],
         ]
         pool = nil
         CVPixelBufferPoolCreate(kCFAllocatorDefault, nil, wanted as CFDictionary, &pool)
         guard let sample = newBuffer(), CVPixelBufferGetPlaneCount(sample) == 2 else { return 0 }
-        let code = Array((isDeep ? "P010" : "NV12").utf8)
+        let code = Array((isPacked ? "I0AL" : isDeep ? "P010" : "NV12").utf8)
         for index in 0..<4 { chroma[index] = CChar(bitPattern: code[index]) }
         width.pointee = UInt32(format.width)
-        height.pointee = UInt32(format.height)
+        height.pointee = UInt32(rows)
         for plane in 0..<2 {
             pitches[plane] = UInt32(CVPixelBufferGetBytesPerRowOfPlane(sample, plane))
             lines[plane] = UInt32(CVPixelBufferGetHeightOfPlane(sample, plane))
         }
+        if isPacked {
+            strides = ((format.width * 2 + 63) & ~63, (format.width + 63) & ~63)
+            for plane in 0..<3 {
+                pitches[plane] = UInt32(plane == 0 ? strides.0 : strides.1)
+                lines[plane] = UInt32(plane == 0 ? rows : rows / 2)
+            }
+        }
         spare?.deallocate()
         planeOffset = Int(pitches[0] * lines[0])
-        spare = .allocate(byteCount: planeOffset + Int(pitches[1] * lines[1]) + 64, alignment: 64)
+        spare = .allocate(byteCount: planeOffset + 2 * Int(pitches[1] * lines[1]) + 64, alignment: 64)
         attachments = Self.attachments(for: format)
         #if DEBUG
         NSLog("%@", "ESSAI VALEURS \((0..<28).map { width[$0] })")
-        NSLog("%@", "ESSAI IMAGES \(name) \(format)")
+        NSLog("%@", "ESSAI IMAGES \(name) \(format) lignes \(rows)")
         #endif
         return 1
     }
@@ -269,20 +314,13 @@ final class VLCImageSink: @unchecked Sendable {
     private static func attachments(for format: Format) -> [CFString: Any] {
         let isHD = format.height > 576
         let isWide = format.space == 3 || format.primaries == 4
-        var found: [CFString: Any] = [
+        return [
             kCVImageBufferYCbCrMatrixKey: isWide ? kCVImageBufferYCbCrMatrix_ITU_R_2020
                 : format.space == 1 || (format.space == 0 && !isHD) ? kCVImageBufferYCbCrMatrix_ITU_R_601_4 : kCVImageBufferYCbCrMatrix_ITU_R_709_2,
             kCVImageBufferColorPrimariesKey: isWide ? kCVImageBufferColorPrimaries_ITU_R_2020 : kCVImageBufferColorPrimaries_ITU_R_709_2,
             kCVImageBufferTransferFunctionKey: format.transfer == 6 ? kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ
                 : format.transfer == 8 ? kCVImageBufferTransferFunction_ITU_R_2100_HLG : kCVImageBufferTransferFunction_ITU_R_709_2,
         ]
-        if format.pixelRatio.0 != format.pixelRatio.1 {
-            found[kCVImageBufferPixelAspectRatioKey] = [
-                kCVImageBufferPixelAspectRatioHorizontalSpacingKey: format.pixelRatio.0,
-                kCVImageBufferPixelAspectRatioVerticalSpacingKey: format.pixelRatio.1,
-            ] as [CFString: Any]
-        }
-        return found
     }
 
     private func newBuffer() -> CVPixelBuffer? {
@@ -298,7 +336,11 @@ final class VLCImageSink: @unchecked Sendable {
         defer { lock.unlock() }
         guard let planes else { return }
         current = newBuffer()
-        if let current, CVPixelBufferLockBaseAddress(current, []) == kCVReturnSuccess {
+        if isPacked, let spare, planeOffset > 0 {
+            planes[0] = spare
+            planes[1] = spare + planeOffset
+            planes[2] = spare + planeOffset + strides.1 * stretch.0 / 2
+        } else if let current, CVPixelBufferLockBaseAddress(current, []) == kCVReturnSuccess {
             planes[0] = CVPixelBufferGetBaseAddressOfPlane(current, 0)
             planes[1] = CVPixelBufferGetBaseAddressOfPlane(current, 1)
             writing = current
@@ -315,6 +357,15 @@ final class VLCImageSink: @unchecked Sendable {
     private func end() {
         lock.lock()
         defer { lock.unlock() }
+        if isPacked, let spare, let current, CVPixelBufferLockBaseAddress(current, []) == kCVReturnSuccess {
+            if let light = CVPixelBufferGetBaseAddressOfPlane(current, 0), let color = CVPixelBufferGetBaseAddressOfPlane(current, 1) {
+                let blue = spare + planeOffset
+                zap_pack10(spare, blue, blue + strides.1 * stretch.0 / 2, strides.0, strides.1,
+                           light, CVPixelBufferGetBytesPerRowOfPlane(current, 0), color, CVPixelBufferGetBytesPerRowOfPlane(current, 1),
+                           CVPixelBufferGetWidth(current), CVPixelBufferGetHeight(current))
+            }
+            CVPixelBufferUnlockBaseAddress(current, [])
+        }
         if let writing { CVPixelBufferUnlockBaseAddress(writing, []) }
         writing = nil
     }
@@ -323,6 +374,15 @@ final class VLCImageSink: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         guard isActive, let current else { return }
+        readPixelRatio()
+        var attachments = attachments
+        let across = pixelRatio.0 * stretch.0, down = pixelRatio.1 * stretch.1
+        if across != down {
+            attachments[kCVImageBufferPixelAspectRatioKey] = [
+                kCVImageBufferPixelAspectRatioHorizontalSpacingKey: across,
+                kCVImageBufferPixelAspectRatioVerticalSpacingKey: down,
+            ] as [CFString: Any]
+        }
         CVBufferSetAttachments(current, attachments as CFDictionary, .shouldPropagate)
         enqueue(current)
         #if DEBUG
