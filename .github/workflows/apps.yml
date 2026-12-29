@@ -164,7 +164,7 @@ jobs:
           codesign --force --sign - --preserve-metadata=entitlements build/Build/Products/Debug-iphonesimulator/Zapelio.app
           cat > essayer.sh <<'FIN'
           set -o pipefail
-          # Le simulateur de ces machines n'atteint pas un serveur local : les fichiers viennent du dépôt, par internet.
+          # Les fichiers viennent du dépôt, par internet. En cas d'erreur 429, un serveur local marche aussi (voir le job iphone).
           export TEST_RUNNER_FICHIERS="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/Tests/Media"
           curl -sf -o /dev/null "$TEST_RUNNER_FICHIERS/liste.m3u"
           xcrun simctl boot "$1"
