@@ -595,6 +595,12 @@ public final class AppModel: ObservableObject {
         }
         downloads.loadDemo(queue)
         if arguments.contains("-demoEpisode") { play(series[0].episodes[1], of: series[0]) }
+        // `-demoDirect=http://…` : une chaîne en direct à cette adresse.
+        if let address = arguments.first(where: { $0.hasPrefix("-demoDirect=") }).flatMap({ URL(string: String($0.dropFirst(12))) }) {
+            var channel = list[0]
+            channel.locator = .direct(address)
+            playing = PlayItem(id: channel.id, title: channel.name, urls: [address], channel: channel, zapList: list)
+        }
         if arguments.contains("-demoPlayer") { playing = item(for: list[0], in: list) }
     }
     #endif

@@ -140,6 +140,9 @@ struct SettingsView: View {
     @State private var removing: Source?
     @ObservedObject private var premium = Premium.shared
     @State private var showsPremium = false
+    #if os(iOS)
+    @AppStorage(PlayerController.windowKey) private var opensWindow = true
+    #endif
 
     var body: some View {
         Form {
@@ -169,6 +172,13 @@ struct SettingsView: View {
             SwiftUI.Section("Guide TV") {
                 Text("\(model.guide.programmeCount) programmes chargés").foregroundStyle(Theme.secondary)
             }
+            #if os(iOS)
+            SwiftUI.Section("Lecture") {
+                Toggle("Continuer en petite fenêtre", isOn: $opensWindow)
+                Text("Quand tu sors de l'app, la chaîne continue dans un coin de l'écran. Si des chaînes démarrent mal, coupe ce réglage.")
+                    .font(.footnote).foregroundStyle(Theme.secondary)
+            }
+            #endif
             SwiftUI.Section("Aide") {
                 SupportButton()
                 Text("Tes listes et tes mots de passe ne sont jamais joints au message.").font(.footnote).foregroundStyle(Theme.secondary)

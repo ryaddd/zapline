@@ -169,7 +169,8 @@ jobs:
           curl -sf -o /dev/null "$TEST_RUNNER_FICHIERS/liste.m3u"
           xcrun simctl boot "$1"
           perl -e 'alarm shift; exec @ARGV' 840 xcrun simctl bootstatus "$1" | tail -3
-          xcodebuild test-without-building -only-testing:ZaplineUITests/PremiumTests -project Zapline.xcodeproj -scheme Zapline -destination "id=$1" -derivedDataPath build -clonedSourcePackagesDirPath paquets 2>&1 | grep -E "CAPTURE:|Test Case|error:|\*\* TEST"
+          pgrep -f 'http.server 8765' >/dev/null || (python3 -m http.server 8765 --bind 127.0.0.1 --directory Tests/Media >/dev/null 2>&1 &)
+          xcodebuild test-without-building -only-testing:ZaplineUITests/PremiumTests -only-testing:ZaplineUITests/FenetreTests -project Zapline.xcodeproj -scheme Zapline -destination "id=$1" -derivedDataPath build -clonedSourcePackagesDirPath paquets 2>&1 | grep -E "CAPTURE:|Test Case|error:|\*\* TEST"
           code=$?
           xcrun simctl shutdown "$1"
           exit $code

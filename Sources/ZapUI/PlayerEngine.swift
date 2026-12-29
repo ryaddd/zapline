@@ -118,8 +118,50 @@ final class PlayerLayerView: PlatformView {
     }
 }
 
+#if os(iOS)
+/// Suit la petite fenêtre (« image dans l'image ») de l'iPhone et de l'iPad.
+private final class WindowRelay: NSObject, AVPictureInPictureControllerDelegate {
+    var onStart: (@MainActor () -> Void)?
+    /// Vrai si la fenêtre est fermée pour revenir dans l'app, faux avec sa croix.
+    var onStop: (@MainActor (Bool) -> Void)?
+    private var returning = false
+
+    func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) {
+        returning = false
+        let handler = onStart
+        Task { @MainActor in handler?() }
+    }
+
+    func pictureInPictureController(_ controller: AVPictureInPictureController,
+                                    restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
+        returning = true
+        completionHandler(true)
+    }
+
+    func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
+        let handler = onStop, back = returning
+        returning = false
+        Task { @MainActor in handler?(back) }
+    }
+}
+#endif
+
 @MainActor
 final class AppleEngine: PlaybackEngine {
+    #if os(iOS)
+    private let relay = WindowRelay()
+    #if DEBUG
+    static var windowsOpened = 0
+    #endif
+    /// La vidéo continue dans une petite fenêtre quand on sort de l'app.
+    var opensWindow = false {
+        didSet { pictureInPicture?.canStartPictureInPictureAutomaticallyFromInline = opensWindow }
+    }
+    /// Sans petite fenêtre, écran verrouillé par exemple, le son du direct continue, comme avec VLC.
+    var keepsSound = false {
+        didSet { player.audiovisualBackgroundPlaybackPolicy = keepsSound ? .continuesIfPossible : .automatic }
+    }
+    #endif
     private let surface = PlayerLayerView()
     private let player = AVPlayer()
     private var observers: [NSKeyValueObservation] = []
@@ -137,6 +179,16 @@ final class AppleEngine: PlaybackEngine {
         player.allowsExternalPlayback = true
         if AVPictureInPictureController.isPictureInPictureSupported() {
             pictureInPicture = AVPictureInPictureController(playerLayer: surface.playerLayer)
+            #if os(iOS)
+            pictureInPicture?.delegate = relay
+            relay.onStop = { [weak self] back in
+                // Fenêtre fermée avec sa croix : le son ne doit pas continuer tout seul.
+                if !back, UIApplication.shared.applicationState == .background { self?.pause() }
+            }
+            #if DEBUG
+            relay.onStart = { Self.windowsOpened += 1 }
+            #endif
+            #endif
         }
         observers.append(player.observe(\.timeControlStatus) { [weak self] _, _ in
             Task { @MainActor in self?.reportStatus() }
@@ -224,6 +276,13 @@ final class AppleEngine: PlaybackEngine {
     private func select(_ index: Int?, in group: AVMediaSelectionGroup?) {
         guard let group else { return }
         player.currentItem?.select(index.map { group.options[$0] }, in: group)
+    }
+
+    /// Faux tant qu'aucune image n'est arrivée : le moteur d'Apple joue parfois le son seul d'un flux qu'il connaît mal.
+    var showsPicture: Bool { surface.playerLayer.isReadyForDisplay }
+
+    func closeWindow() {
+        if pictureInPicture?.isPictureInPictureActive == true { pictureInPicture?.stopPictureInPicture() }
     }
 
     func play() { player.play() }

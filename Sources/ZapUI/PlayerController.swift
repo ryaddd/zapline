@@ -55,7 +55,12 @@ final class PlayerController: ObservableObject {
     /// Appelé régulièrement pour les films et épisodes : identifiant, position, durée.
     var onProgress: ((String, Double, Double) -> Void)?
 
-    private struct Attempt { let url: URL; let useVLC: Bool }
+    private struct Attempt {
+        let url: URL
+        let useVLC: Bool
+        /// Direct demandé en HLS pour pouvoir continuer dans la petite fenêtre.
+        var isForWindow = false
+    }
     private var attempts: [Attempt] = []
     private var current: Attempt?
     /// Pistes à remettre après un redémarrage du moteur.
@@ -65,6 +70,20 @@ final class PlayerController: ObservableObject {
     private var loadingSince = Date()
     private var retries = 0
     private var pauseWanted = false
+    #if os(iOS)
+    /// Gardée d'une chaîne à l'autre, jusqu'à la fermeture de l'app.
+    private static var history = LiveHistory()
+    /// Réglage « Continuer en petite fenêtre », actif au départ.
+    static let windowKey = "petiteFenetre"
+    static var opensWindow: Bool { UserDefaults.standard.object(forKey: windowKey) == nil || UserDefaults.standard.bool(forKey: windowKey) }
+    private var wentOut = false
+    private var observers: [NSObjectProtocol] = []
+    #endif
+    /// Le HLS demandé pour la petite fenêtre a échoué sur cette chaîne.
+    private var windowFailed = false
+    /// Le flux en cours a montré une image.
+    private var isProven = false
+    private var secondsWithoutPicture = 0
 
     static var recordingsFolder: URL {
         #if os(macOS)
@@ -85,8 +104,10 @@ final class PlayerController: ObservableObject {
         clock.duration = 0
         tracks = TrackState()
         wantedTracks = nil
-        attempts = Self.plan(item.urls)
+        windowFailed = false
+        attempts = plan(item)
         #if os(iOS)
+        watchExits()
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
         #endif
@@ -95,13 +116,60 @@ final class PlayerController: ObservableObject {
     }
 
     /// Le moteur Apple d'abord pour ce qu'il lit bien (HLS, MP4), VLC d'abord pour le reste. L'autre sert de secours.
-    private static func plan(_ urls: [URL]) -> [Attempt] {
+    /// Sur iPhone et iPad, un direct commence par le HLS : c'est la condition de la petite fenêtre.
+    private func plan(_ item: PlayItem) -> [Attempt] {
         let native: Set<String> = ["m3u8", "mp4", "m4v", "mov"]
-        return urls.flatMap { url in
+        let usual = item.urls.flatMap { url in
             native.contains(url.pathExtension.lowercased())
                 ? [Attempt(url: url, useVLC: false), Attempt(url: url, useVLC: true)]
                 : [Attempt(url: url, useVLC: true)]
         }
+        #if os(iOS)
+        guard item.isLive, let channel = item.channel, Self.opensWindow, usual.first?.useVLC == true,
+              Self.history.triesHLS(channel: channel.id, source: channel.sourceID),
+              let hls = item.urls.lazy.compactMap(LiveFormat.hls).first else { return usual }
+        return [Attempt(url: hls, useVLC: false, isForWindow: true)] + usual.filter { $0.useVLC || $0.url != hls }
+        #else
+        return usual
+        #endif
+    }
+
+    #if os(iOS)
+    private func watchExits() {
+        guard observers.isEmpty else { return }
+        let center = NotificationCenter.default
+        observers = [
+            center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.wentOut = true }
+            },
+            center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.comeBack() }
+            },
+        ]
+    }
+
+    /// De retour dans l'app : la vidéo reprend sa place, et un direct arrêté dehors repart au présent.
+    private func comeBack() {
+        guard wentOut else { return }
+        wentOut = false
+        (engine as? AppleEngine)?.closeWindow()
+        if item?.isLive == true, phase == .paused, !pauseWanted { retry() }
+    }
+    #endif
+
+    /// Vérifie que le HLS montre bien une image, sinon passe à VLC.
+    private func checkPicture() {
+        #if os(iOS)
+        guard let current, current.isForWindow, !isProven, phase == .playing, let engine = engine as? AppleEngine,
+              UIApplication.shared.applicationState == .active else { return }
+        if engine.showsPicture {
+            isProven = true
+            if let channel = item?.channel { Self.history.worked(source: channel.sourceID) }
+        } else {
+            secondsWithoutPicture += 1
+            if secondsWithoutPicture >= 5 { handle(.failed("Pas d'image")) }
+        }
+        #endif
     }
 
     private func next() {
@@ -125,11 +193,17 @@ final class PlayerController: ObservableObject {
         clock.position = place ?? 0
         phase = .loading
         loadingSince = Date()
+        isProven = false
+        secondsWithoutPicture = 0
         if (engine is VLCEngine) != attempt.useVLC || engine == nil {
             shutEngine()
             engine = attempt.useVLC ? VLCEngine(subtitleSize: subtitleSize) : AppleEngine()
             (engine as? AppleEngine)?.subtitleSize = subtitleSize
         }
+        #if os(iOS)
+        (engine as? AppleEngine)?.opensWindow = Self.opensWindow
+        (engine as? AppleEngine)?.keepsSound = item.isLive
+        #endif
         engine?.onEvent = { [weak self] in self?.handle($0) }
         engine?.load(attempt.url, userAgent: item.channel?.userAgent ?? HTTP.userAgent,
                      referrer: item.channel?.referrer, startAt: place)
@@ -144,6 +218,12 @@ final class PlayerController: ObservableObject {
             // VLC répète cet état en pleine lecture : inutile de tout redessiner à chaque fois.
             pauseWanted = false
             if phase != .playing { phase = .playing }
+            #if os(iOS)
+            if windowFailed, engine is VLCEngine, let channel = item?.channel {
+                windowFailed = false
+                Self.history.failed(channel: channel.id, source: channel.sourceID)
+            }
+            #endif
             engine?.isMuted = isMuted
         case .paused:
             // Une pause que personne n'a demandée, sur les dernières secondes : la vidéo est finie.
@@ -161,7 +241,10 @@ final class PlayerController: ObservableObject {
                 saveProgress()
             }
         case .failed(let message):
-            if attempts.isEmpty { reconnect(message) } else { next() }
+            // Un HLS qui marchait et qui coupe : on le relance avant d'essayer autre chose, pour garder la petite fenêtre.
+            if attempts.isEmpty || (isProven && retries < 3) { return reconnect(message) }
+            if current?.isForWindow == true, !isProven { windowFailed = true }
+            next()
         }
     }
 
@@ -176,7 +259,7 @@ final class PlayerController: ObservableObject {
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: delay)
             guard let self, self.item == item, self.phase == .loading else { return }
-            self.attempts = Self.plan(item.urls)
+            self.attempts = self.plan(item)
             self.next()
         }
     }
@@ -185,7 +268,7 @@ final class PlayerController: ObservableObject {
         guard let item else { return }
         if phase == .ended { shutEngine() }
         retries = 0
-        attempts = Self.plan(item.urls)
+        attempts = plan(item)
         next()
     }
 
@@ -204,6 +287,8 @@ final class PlayerController: ObservableObject {
                 // Avant de jouer, un moteur neuf annonce zéro : on garde la position de départ.
                 if engine.position > 0 || self.clock.position < 1 { self.clock.position = engine.position }
                 self.refreshTracks(of: engine)
+                self.checkPicture()
+                guard self.engine === engine else { continue }
                 // VLC ignore le volume tant que le son n'a pas démarré : on le lui redonne.
                 if abs(engine.volume - self.volume) > 0.02 { engine.volume = self.volume }
                 self.clock.duration = engine.duration
@@ -214,8 +299,9 @@ final class PlayerController: ObservableObject {
                 seconds += 1
                 if seconds % 60 == 0 { self.retries = 0 }
                 if seconds % 10 == 0 { self.saveProgress() }
-                // Un serveur muet ne renvoie pas d'erreur : on n'attend pas plus de 20 secondes.
-                if self.phase == .loading, self.loadingSince.timeIntervalSinceNow < -20 {
+                // Un serveur muet ne renvoie pas d'erreur : on n'attend pas plus de 20 secondes, 10 si VLC peut prendre le relais.
+                let patience: Double = self.current?.isForWindow == true && !self.isProven ? 10 : 20
+                if self.phase == .loading, self.loadingSince.timeIntervalSinceNow < -patience {
                     self.handle(.failed("Le serveur ne répond pas"))
                     self.loadingSince = Date()
                 }
@@ -307,6 +393,10 @@ final class PlayerController: ObservableObject {
         saveProgress()
         stopRecording()
         ticker?.cancel()
+        #if os(iOS)
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+        #endif
         shutEngine()
         item = nil
     }

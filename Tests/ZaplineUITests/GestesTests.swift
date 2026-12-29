@@ -137,3 +137,59 @@ final class GestesTests: XCTestCase {
         XCTAssertFalse(button("Épisode précédent", in: app).isEnabled)
     }
 }
+
+/// Sortir de l'app pendant un direct. Le serveur local (`Tests/Media/live`) propose la chaîne 1 en HLS, la chaîne 2 en TS seulement.
+final class FenetreTests: XCTestCase {
+    private var app = XCUIApplication()
+
+    override func setUp() {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    private func open(_ channel: Int, _ arguments: String...) -> XCUIElement {
+        app.launchArguments = ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-demo", "-essaiFenetre",
+                               "-demoDirect=http://127.0.0.1:8765/live/a/b/\(channel).ts"] + arguments
+        app.launch()
+        let state = app.staticTexts["fenetre"]
+        XCTAssertTrue(state.waitForExistence(timeout: 20))
+        return state
+    }
+
+    private func expect(_ state: XCUIElement, _ start: String, _ message: String) {
+        let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label BEGINSWITH %@", start), object: state)
+        XCTAssertEqual(XCTWaiter.wait(for: [done], timeout: 40), .completed, "\(message) : \(state.exists ? state.label : "absent")")
+    }
+
+    private func photo(_ name: String) {
+        let device = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+        let image = XCUIScreen.main.screenshot().image
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let data = UIGraphicsImageRenderer(size: image.size, format: format).jpegData(withCompressionQuality: 0.6) { _ in image.draw(at: .zero) }
+        print("CAPTURE:\(device)-\(name):\(data.base64EncodedString())")
+    }
+
+    func testDirectContinueEnPetiteFenetre() throws {
+        let state = open(1)
+        expect(state, "Apple joue 0", "La chaîne ne passe pas par le HLS")
+        sleep(3)
+        XCUIDevice.shared.press(.home)
+        sleep(6)
+        photo("petite-fenetre")
+        app.activate()
+        // L'iPhone simulé ne propose pas la petite fenêtre ; l'iPad, oui.
+        if UIDevice.current.userInterfaceIdiom == .pad { expect(state, "Apple joue 1", "Pas de petite fenêtre") } else { expect(state, "Apple joue", "Le direct ne reprend pas") }
+        sleep(2)
+        photo("retour-fenetre")
+    }
+
+    func testChaineSansHLS() {
+        expect(open(2), "VLC joue", "VLC ne prend pas le relais")
+    }
+
+    func testReglageCoupe() {
+        // Sans le réglage, on demande le `.ts` : la chaîne 1 n'en a pas, la 2 si.
+        expect(open(2, "-petiteFenetre", "NO"), "VLC joue", "La chaîne ne démarre pas")
+    }
+}

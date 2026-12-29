@@ -117,6 +117,16 @@ struct PlayerView: View {
                     .background(.black.opacity(0.75), in: Capsule()).padding(.top, 60)
             }
         }
+        #if DEBUG && os(iOS)
+        .overlay(alignment: .center) {
+            if ProcessInfo.processInfo.arguments.contains("-essaiFenetre") {
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    Text("\(controller.engine is AppleEngine ? "Apple" : "VLC") \(controller.phase == .playing ? "joue" : "attend") \(AppleEngine.windowsOpened)")
+                        .accessibilityIdentifier("fenetre")
+                }
+            }
+        }
+        #endif
         #if os(iOS)
         .statusBarHidden(!showControls)
         .persistentSystemOverlays(showControls ? .automatic : .hidden)
