@@ -1,8 +1,10 @@
-#if os(iOS)
+#if canImport(SwiftUI)
 import AVKit
+import CoreImage
 import VLCImages
 import VLCKitSPM
 
+#if os(iOS)
 /// Suit la petite fenêtre (« image dans l'image ») de l'iPhone et de l'iPad, pour les deux moteurs.
 final class WindowRelay: NSObject, AVPictureInPictureControllerDelegate {
     /// Fenêtre fermée avec sa croix, sans revenir dans l'app.
@@ -130,7 +132,10 @@ final class VLCScreen {
     }
 }
 
+#endif
+
 /// Reçoit les images de VLC, sur les fils de VLC, et les donne au calque.
+/// Sur Mac, seulement pour les essais : les machines de GitHub y ont la puce vidéo, que le simulateur n'a pas.
 final class VLCImageSink: @unchecked Sendable {
     /// Ce que VLC annonce de la vidéo (`video_format_t` de libvlc 3.0.21, à partir de la largeur).
     /// VLCKit est fixé à la 3.6.0 dans `Package.swift` : à revérifier si on en change.
@@ -209,9 +214,9 @@ final class VLCImageSink: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         let format = Format(width)
-        // 10 bits (HDR) seulement quand la puce vidéo le donne tel quel ; le reste passe en 8 bits.
+        // Les vidéos en 10 bits (HDR) gardent toutes leurs couleurs ; le reste passe en 8 bits.
         let name = String(bytes: (0..<4).map { UInt8(bitPattern: chroma[$0]) }, encoding: .ascii) ?? ""
-        let isDeep = name == "CVPP" || name == "P010"
+        let isDeep = ["CVPP", "P010", "I0AL"].contains(name)
         let kind = isDeep
             ? (format.isFullRange ? kCVPixelFormatType_420YpCbCr10BiPlanarFullRange : kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange)
             : (format.isFullRange ? kCVPixelFormatType_420YpCbCr8BiPlanarFullRange : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
@@ -301,7 +306,19 @@ final class VLCImageSink: @unchecked Sendable {
         guard isActive, let current else { return }
         CVBufferSetAttachments(current, attachments as CFDictionary, .shouldPropagate)
         enqueue(current)
+        #if DEBUG
+        shown += 1
+        if shown == 150, let argument = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("-essaiImage=") }) {
+            let file = URL(fileURLWithPath: String(argument.dropFirst(12)))
+            try? CIContext().writeJPEGRepresentation(of: CIImage(cvPixelBuffer: current), to: file, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)
+            NSLog("%@", "ESSAI IMAGE écrite")
+        }
+        #endif
     }
+
+    #if DEBUG
+    private var shown = 0
+    #endif
 
     /// Remet la dernière image, effacée par iOS pendant l'absence si la vidéo était en pause.
     func redraw() {

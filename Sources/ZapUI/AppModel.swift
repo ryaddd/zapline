@@ -498,7 +498,7 @@ public final class AppModel: ObservableObject {
         // `-demoVLC` lit un flux MPEG-TS, que seul le moteur VLC prend en charge.
         // `-demoSousTitres` lit un MKV sous-titré, avec VLC aussi.
         let launch = ProcessInfo.processInfo.arguments
-        let format = launch.contains("-demoSousTitres") ? "mkv" : launch.contains("-demoVLC") ? "ts" : "mp4"
+        let format = launch.contains("-demoHDR") ? "hdr.mkv" : launch.contains("-demoSousTitres") ? "mkv" : launch.contains("-demoVLC") ? "ts" : "mp4"
         let sample = Bundle.main.url(forResource: "demo", withExtension: format) ?? URL(string: "https://example.com/demo.m3u8")!
         var list = names.enumerated().map { index, name in
             Channel(id: "\(source.id.uuidString)/live/\(index)", sourceID: source.id, number: index + 1, name: name, group: groups[index],

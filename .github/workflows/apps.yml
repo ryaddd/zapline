@@ -8,6 +8,10 @@ on:
         description: Remplacer le zip Mac public par cette version (sans achat possible, donc limitée au gratuit)
         type: boolean
         default: false
+      puce:
+        description: Seulement les images de VLC sur Mac
+        type: boolean
+        default: false
       machine:
         description: Sorte de machine Mac, si l'une se fait trop attendre
         type: choice
@@ -20,7 +24,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: apps-${{ github.ref }}-${{ inputs.vitrine && 'vitrine' || 'essais' }}-${{ inputs.machine }}
+  group: apps-${{ github.ref }}-${{ inputs.vitrine && 'vitrine' || inputs.puce && 'puce' || 'essais' }}-${{ inputs.machine }}
   cancel-in-progress: true
 jobs:
   moteur:
@@ -34,6 +38,7 @@ jobs:
       - run: swift test
 
   iphone:
+    if: ${{ !inputs.puce && !inputs.vitrine }}
     needs: moteur
     runs-on: ${{ inputs.machine || 'macos-15' }}
     timeout-minutes: 55
@@ -144,6 +149,7 @@ jobs:
     # Gratuit et payant, avec la boutique simulée d'Apple. Elle ne marche plus en ligne de commande
     # sur les simulateurs récents (26.5) : on prend une version d'iOS où elle marche encore.
     # iPhone et iPad sur la même machine : elles se font attendre.
+    if: ${{ !inputs.puce && !inputs.vitrine }}
     needs: moteur
     runs-on: ${{ inputs.machine || 'macos-15' }}
     timeout-minutes: 60
@@ -230,6 +236,24 @@ jobs:
         with:
           name: Zapelio-Mac
           path: Zapelio-Mac.zip
+      - name: Images de VLC avec la puce vidéo, comme sur un vrai iPhone
+        run: |
+          mkdir -p captures-puce
+          cp Tests/Media/live/hdr.mkv build/Build/Products/Debug/Zapelio.app/Contents/Resources/demo.hdr.mkv
+          codesign --force --sign - --entitlements App/Mac.entitlements build/Build/Products/Debug/Zapelio.app
+          D="$HOME/Library/Containers/fr.zapline.app/Data"; [ -d "$D" ] && D="$D/tmp" || D="$TMPDIR"
+          essai() {
+            nom=$1; shift
+            build/Build/Products/Debug/Zapelio.app/Contents/MacOS/Zapelio -AppleLanguages "(fr)" -demo -demoEpisode -demoSousTitres -journalVLC "-essaiImage=$D/$nom.jpg" "$@" > "puce-$nom.log" 2>&1 &
+            pid=$!; sleep 16; ps -o %cpu= -p $pid || true; kill $pid; wait $pid || true
+            echo "== PUCE $nom"
+            grep -aE "ESSAI|video decoder module|vout display module|blend|croppadd|OSD/Sub|chroma|video filter|converter|late|vt " "puce-$nom.log" | cut -c1-200 | uniq | head -70
+            [ -f "$D/$nom.jpg" ] && { sips --resampleHeight 540 "$D/$nom.jpg" --out petite.jpg >/dev/null; echo "CAPTURE:puce-$nom:$(base64 -i petite.jpg | tr -d '\n')"; } || echo "pas d'image"
+          }
+          essai sans-filtre -sansFiltre
+          essai avec-filtre
+          essai hdr-sans-filtre -demoHDR -sansFiltre
+          essai hdr-avec-filtre -demoHDR
       - name: Lancer et photographier
         timeout-minutes: 18
         run: |
