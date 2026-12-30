@@ -72,13 +72,11 @@ def remplir(app)
   texte = lire("appInfos/#{info['id']}/appInfoLocalizations").find { |l| l['attributes']['locale'] == 'fr-FR' }
   modifier('appInfoLocalizations', texte['id'], { name: 'Zapelio : lecteur vidéo', subtitle: 'Tes listes, films et séries', privacyPolicyUrl: "#{SITE}/CONFIDENTIALITE.md" })
   age = lire("appInfos/#{info['id']}/ageRatingDeclaration")
-  libres = %w[kidsAgeBand ageRatingOverride ageRatingOverrideV2 koreaAgeRatingOverride gracRatingClassificationNumber developerAgeRatingInfoUrl]
-  # Selon la question, Apple attend « jamais » ou « non ».
-  reponses = (age['attributes'].keys - libres).to_h do |question|
-    valeur = [false, 'NONE'].find { |v| ecrire(:Patch, "ageRatingDeclarations/#{age['id']}", { data: { type: 'ageRatingDeclarations', id: age['id'], attributes: { question => v } } }) }
-    [question, valeur]
-  end
-  puts "Âge : #{reponses.count { |_, v| !v.nil? }} réponses sur #{reponses.size}, sans réponse : #{reponses.select { |_, v| v.nil? }.keys.inspect} #{$refus if reponses.value?(nil)}"
+  # Zapelio ne montre rien lui-même : « non » et « jamais » partout.
+  non = %w[advertising gambling healthOrWellnessTopics lootBox messagingAndChat parentalControls ageAssurance unrestrictedWebAccess userGeneratedContent socialMedia]
+  jamais = %w[alcoholTobaccoOrDrugUseOrReferences contests gamblingSimulated gunsOrOtherWeapons medicalOrTreatmentInformation profanityOrCrudeHumor sexualContentGraphicAndNudity
+              sexualContentOrNudity horrorOrFearThemes matureOrSuggestiveThemes violenceCartoonOrFantasy violenceRealisticProlongedGraphicOrSadistic violenceRealistic]
+  modifier('ageRatingDeclarations', age['id'], non.to_h { |q| [q, false] }.merge(jamais.to_h { |q| [q, 'NONE'] }), nom: 'âge')
 
   beta = lire("apps/#{id}/betaAppReviewDetail")['attributes']
   liste = beta['notes'].to_s[%r{https?://\S+}].to_s.sub(/[.,;)»]+\z/, '')
