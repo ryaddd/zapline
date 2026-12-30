@@ -27,7 +27,8 @@ on:
         default: "14.99"
 permissions:
   contents: read
-concurrency: testflight
+# iPhone, Mac et fiche ne s'attendent pas entre eux : une demande en attente annulerait la précédente.
+concurrency: testflight-${{ inputs.achat != 'non' && 'fiche' || inputs.plateforme }}
 jobs:
   achat:
     if: inputs.achat != 'non'
