@@ -162,6 +162,11 @@ end
 end
 beta = lire("apps/#{id}/betaAppReviewDetail")
 puts "CONTACT TESTFLIGHT #{beta && beta['attributes'].map { |k, x| "#{k}=#{x == true || x == false ? x : present.(x)}" }.join(' ')}"
+# Le vendeur affiché est le titulaire du compte : on dit seulement si c'est la personne du contact, jamais son nom.
+certificats = (lire('certificates?limit=50') || []).filter_map { |c| c['attributes']['certificateContent'] }
+vendeurs = certificats.filter_map { |c| OpenSSL::X509::Certificate.new(Base64.decode64(c)).subject.to_a.find { |k, _, _| k == 'O' }&.at(1) }.map { |v| v.dup.force_encoding('UTF-8') }.uniq
+nom = beta && beta['attributes']['contactLastName'].to_s.downcase
+puts "TITULAIRE #{certificats.size} certificats, #{vendeurs.map { |v| !nom.to_s.empty? && v.downcase.include?(nom) ? 'personne du contact (compte individuel)' : 'autre nom que le contact' }.inspect}"
 puts "PRIX APP #{lire("apps/#{id}/appPriceSchedule")&.dig('id').inspect}"
 puts "PAYS #{lire("apps/#{id}/appAvailabilityV2")&.dig('attributes').inspect}"
 puts "ENVOIS #{(lire("reviewSubmissions?filter[app]=#{id}") || []).map { |r| r['attributes'] }.inspect}"
