@@ -16,12 +16,12 @@ present = ->(v) { v.to_s.strip.empty? ? 'vide' : 'rempli' }
 
 
 VERSION = ENV.fetch('VERSION')
-SITE = 'https://github.com/ryaddd/zapline/blob/main'
+SITE = 'https://claude.ai/artifact/Noszys4Th8LxKxVMjhZsRE'
 TEXTES = {
   description: File.read('fiche/description.txt').strip,
   keywords: 'iptv,m3u,tv,player,direct,playlist,streaming,chaînes,guide,programme,replay,hors ligne,mkv,xmltv',
   promotionalText: 'Toutes tes listes dans un lecteur clair et rapide, sur iPhone, iPad et Mac. Zapelio Premium : un seul paiement, accès à vie.',
-  supportUrl: "#{SITE}/AIDE.md"
+  supportUrl: SITE
 }
 NOTE = "Zapelio est un lecteur : il ne contient et ne propose aucun contenu. Pour l'essayer : Réglages, Ajouter une source, puis la liste de démonstration %s. " \
        "L'achat « Zapelio Premium » se trouve dans Réglages, puis Découvrir Premium. Les téléchargements concernent seulement les fichiers de la liste ajoutée " \
@@ -70,7 +70,7 @@ def remplir(app)
   info = lire("apps/#{id}/appInfos").find { |i| i['attributes']['state'] == 'PREPARE_FOR_SUBMISSION' }
   modifier('appInfos', info['id'], {}, { primaryCategory: lien('appCategories', 'ENTERTAINMENT'), secondaryCategory: lien('appCategories', 'PHOTO_AND_VIDEO') })
   texte = lire("appInfos/#{info['id']}/appInfoLocalizations").find { |l| l['attributes']['locale'] == 'fr-FR' }
-  modifier('appInfoLocalizations', texte['id'], { name: 'Zapelio : lecteur vidéo', subtitle: 'Tes listes, films et séries', privacyPolicyUrl: "#{SITE}/CONFIDENTIALITE.md" })
+  modifier('appInfoLocalizations', texte['id'], { name: 'Zapelio : lecteur vidéo', subtitle: 'Tes listes, films et séries', privacyPolicyUrl: SITE })
   age = lire("appInfos/#{info['id']}/ageRatingDeclaration")
   # Zapelio ne montre rien lui-même : « non » et « jamais » partout.
   non = %w[advertising gambling healthOrWellnessTopics lootBox messagingAndChat parentalControls ageAssurance unrestrictedWebAccess userGeneratedContent socialMedia]
