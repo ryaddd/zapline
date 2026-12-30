@@ -3,16 +3,53 @@ name: TestFlight
 on:
   workflow_dispatch:
     inputs:
+      plateforme:
+        description: Appareils visés
+        type: choice
+        options: [iOS, macOS]
+        default: iOS
       essai:
         description: Tout préparer sans rien envoyer à Apple
         type: boolean
         default: false
+      machine:
+        description: Machine GitHub, à changer quand l'une tarde
+        type: choice
+        options: [macos-15, macos-26]
+        default: macos-15
+      achat:
+        description: S'occuper seulement de l'achat Premium, sans envoyer de version
+        type: choice
+        options: ["non", voir, creer, fiche, remplir]
+        default: "non"
+      prix:
+        description: Prix de Premium en France, en euros
+        default: "14.99"
 permissions:
   contents: read
-concurrency: testflight
+# iPhone, Mac et fiche ne s'attendent pas entre eux : une demande en attente annulerait la précédente.
+concurrency: testflight-${{ inputs.achat != 'non' && 'fiche' || inputs.plateforme }}
 jobs:
+  achat:
+    if: inputs.achat != 'non'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ASC_KEY_ID: 4AA3MBK45F
+      ASC_ISSUER_ID: e9258436-0a4a-48f5-a83f-c3cd49580624
+      PRIX: ${{ inputs.prix }}
+      ENVOYER: ${{ inputs.achat == 'creer' || inputs.achat == 'remplir' }}
+      VERSION: "1.0"
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: ruby scripts/${{ (inputs.achat == 'fiche' || inputs.achat == 'remplir') && 'fiche' || 'achat' }}.rb
+
   envoi:
-    runs-on: macos-26
+    if: inputs.achat == 'non'
+    # Les machines macos-26 se font attendre ; macos-15 a aussi Xcode 26.
+    runs-on: ${{ inputs.machine }}
     timeout-minutes: 40
     env:
       TEAM_ID: 5429J4LPRP
@@ -37,8 +74,19 @@ jobs:
         with:
           path: paquets
           key: vlc-${{ hashFiles('Package.swift') }}
+      - name: Choisir Xcode 26
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)"
       - name: Archiver, sans signature
-        run: xcodebuild archive -project Zapline.xcodeproj -scheme Zapline -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Zapline.xcarchive" -clonedSourcePackagesDirPath paquets DEVELOPMENT_TEAM="$TEAM_ID" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" CODE_SIGNING_ALLOWED=NO
+        run: xcodebuild archive -project Zapline.xcodeproj -scheme Zapline -configuration Release -destination 'generic/platform=${{ inputs.plateforme }}' -archivePath "$RUNNER_TEMP/Zapline.xcarchive" -clonedSourcePackagesDirPath paquets DEVELOPMENT_TEAM="$TEAM_ID" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" CODE_SIGNING_ALLOWED=NO
+      - name: Inscrire les droits du Mac
+        if: inputs.plateforme == 'macOS'
+        # L'export reprend les droits (bac à sable, réseau…) dans la signature de l'archive : il en faut donc une, provisoire.
+        run: |
+          APP="$RUNNER_TEMP/Zapline.xcarchive/Products/Applications/Zapelio.app"
+          find "$APP/Contents/Frameworks" -maxdepth 1 -name '*.framework' -exec codesign --force --sign - {} \;
+          codesign --force --sign - --entitlements App/Mac.entitlements "$APP"
+          codesign --verify --deep --strict "$APP"
+          lipo -archs "$APP/Contents/MacOS/Zapelio"
       - name: Signer et envoyer
         if: ${{ !inputs.essai }}
         env:

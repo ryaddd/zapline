@@ -109,14 +109,14 @@ public struct XtreamClient: Sendable {
             guard let id = string(item["stream_id"]), let name = string(item["name"]) else { continue }
             catalog.movies.append(Movie(
                 id: "\(prefix)/movie/\(id)", sourceID: sourceID, title: name, poster: link(item["stream_icon"]),
-                group: group(item, movieNames), rating: rating(item["rating"]), addedAt: date(item["added"]),
+                group: group(item, movieNames), rating: rating(item), addedAt: date(item["added"]),
                 locator: .xtreamMovie(id: id, ext: string(item["container_extension"]) ?? "mp4")))
         }
         for item in await series ?? [] {
             guard let id = string(item["series_id"]), let name = string(item["name"]) else { continue }
             catalog.series.append(Series(
                 id: "\(prefix)/series/\(id)", sourceID: sourceID, title: name, poster: link(item["cover"]),
-                group: group(item, seriesNames), plot: string(item["plot"]), rating: rating(item["rating"]),
+                group: group(item, seriesNames), plot: string(item["plot"]), rating: rating(item),
                 updatedAt: date(item["last_modified"]), xtreamID: id))
         }
         return catalog
@@ -157,6 +157,19 @@ public struct XtreamClient: Sendable {
                             duration: string(info["duration"]), backdrop: link(backdrop))
     }
 
+    /// Les programmes d'une chaîne, jours passés compris. Beaucoup de guides XMLTV, eux, ne commencent qu'aujourd'hui.
+    public func archive(streamID: String) async throws -> [Programme] {
+        let data = try await fetch(apiURL(action: "get_simple_data_table", ["stream_id": streamID]))
+        let root = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let items = (root?["epg_listings"] as? [Any] ?? []).compactMap { $0 as? [String: Any] }
+        // Le serveur marque souvent ce qu'il a vraiment gardé.
+        let kept = items.filter { int($0["has_archive"]) == 1 }
+        return (kept.isEmpty ? items : kept).compactMap { item -> Programme? in
+            guard let start = date(item["start_timestamp"]), let end = date(item["stop_timestamp"]), end > start else { return nil }
+            return Programme(title: base64(item["title"]) ?? "Programme sans titre", summary: base64(item["description"]), start: start, end: end)
+        }
+    }
+
     private func categories(_ action: String) async throws -> [String: String] {
         try await list(action).reduce(into: [:]) { names, item in
             if let id = string(item["category_id"]), let name = string(item["category_name"]) { names[id] = name }
@@ -183,10 +196,21 @@ private func string(_ value: Any?) -> String? {
     return text?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
 }
 
+/// Titres et résumés arrivent en base64, sauf sur quelques serveurs.
+private func base64(_ value: Any?) -> String? {
+    guard let text = string(value) else { return nil }
+    guard let decoded = Data(base64Encoded: text).flatMap({ String(data: $0, encoding: .utf8) }) else { return text }
+    return decoded.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
+}
+
 private func int(_ value: Any?) -> Int? { string(value).flatMap { Int($0) } }
 
-private func rating(_ value: Any?) -> Double? {
-    string(value).flatMap { Double($0) }.flatMap { $0 > 0 ? $0 : nil }
+/// Note sur dix. Certains serveurs l'écrivent avec une virgule, ou ne donnent que celle sur cinq.
+private func rating(_ item: [String: Any]) -> Double? {
+    func number(_ key: String) -> Double? {
+        string(item[key]).flatMap { Double($0.replacingOccurrences(of: ",", with: ".")) }.flatMap { $0 > 0 ? $0 : nil }
+    }
+    return number("rating") ?? number("rating_5based").map { $0 * 2 }
 }
 
 private func date(_ value: Any?) -> Date? {

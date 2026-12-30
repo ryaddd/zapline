@@ -18,6 +18,12 @@ public final class AppModel: ObservableObject {
     @Published private(set) var library = UserLibrary()
     @Published private(set) var busy: String?
     @Published var errorMessage: String?
+    /// Émissions passées données par le serveur, par chaîne.
+    @Published private(set) var archives: [String: [Programme]] = [:]
+    /// Nombre de jours que l'on peut remonter ; zéro si aucune chaîne n'est enregistrée.
+    private(set) var replayDays = 0
+    /// Écran d'achat à montrer, pour cette raison.
+    @Published var offer: PremiumView.Reason?
     /// Lecture plein cadre en cours.
     @Published var playing: PlayItem? { didSet { holdDownloads() } }
 
@@ -25,6 +31,7 @@ public final class AppModel: ObservableObject {
     @Published private var episodesBySeries: [String: [Episode]] = [:]
 
     let downloads = DownloadManager.shared
+    let premium = Premium.shared
     private(set) var channelGroups: [String] = []
     // Calculés une fois par mise à jour : un abonnement peut compter plus de cent mille titres.
     private var channelsByGroup: [String: [Channel]] = [:]
@@ -80,7 +87,11 @@ public final class AppModel: ObservableObject {
         return catalogs[source.id].map { $0.fetchedAt.timeIntervalSinceNow < -12 * 3600 } ?? true
     }
 
+    /// La version gratuite se limite à une liste. Celles déjà ajoutées restent toujours utilisables.
+    var canAddSource: Bool { FreePlan.canAddSource(existing: sources.count, isPremium: premium.isActive) }
+
     func add(name: String, kind: Source.Kind, secret: SourceSecret, epgURL: URL?) async throws {
+        guard canAddSource else { throw PremiumError.sourceLimit }
         var source = Source(name: name, kind: kind, epgURL: epgURL)
         busy = "Connexion à \(name)…"
         defer { busy = nil }
@@ -101,6 +112,7 @@ public final class AppModel: ObservableObject {
     }
 
     func addFile(_ url: URL) async throws {
+        guard canAddSource else { throw PremiumError.sourceLimit }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let source = Source(name: url.deletingPathExtension().lastPathComponent, kind: .file)
@@ -121,6 +133,7 @@ public final class AppModel: ObservableObject {
     }
 
     func refreshAll() async {
+        archives = [:]
         for source in sources where source.kind != .file { await refresh(source) }
         await loadGuides(force: true)
     }
@@ -223,6 +236,7 @@ public final class AppModel: ObservableObject {
         seriesByID = Dictionary(allSeries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         recentMovies = Array(allMovies.filter { $0.addedAt != nil }.sorted { $0.addedAt! > $1.addedAt! }.prefix(24))
         recentSeries = Array(allSeries.filter { $0.updatedAt != nil }.sorted { $0.updatedAt! > $1.updatedAt! }.prefix(24))
+        replayDays = min(14, all.compactMap { $0.catchup?.days }.max() ?? 0)
         channels = all
         movies = allMovies
         series = allSeries
@@ -378,13 +392,27 @@ public final class AppModel: ObservableObject {
         playing = item
     }
 
+    /// Revoir une émission fait partie de Premium, d'où qu'on le demande.
     func replay(_ programme: Programme, on channel: Channel) {
-        guard let url = resolver(channel.sourceID)?.replayURL(for: channel, programme: programme) else {
+        guard premium.isActive else { return offer = .replay }
+        guard let catchup = channel.catchup, let resolver = self.resolver(channel.sourceID), let url = resolver.replayURL(for: channel, programme: programme) else {
             errorMessage = "Cette chaîne ne propose pas le replay."
             return
         }
         playing = PlayItem(id: "\(channel.id)@\(programme.id)", title: programme.title, subtitle: channel.name, urls: [url],
-                           channel: channel, isReplay: true)
+                           channel: channel,
+                           replay: ReplayTrack(length: programme.duration, step: StreamResolver.replayStep(of: catchup)) {
+                               resolver.replay(of: programme, on: channel, at: $0, leaving: $1)
+                           })
+    }
+
+    /// Demande au serveur ce qu'il a gardé d'une chaîne, une seule fois, quand le guide ne le dit pas.
+    func loadArchive(of channel: Channel) async {
+        guard archives[channel.id] == nil, case .xtreamLive(let id) = channel.locator,
+              let client = secrets[channel.sourceID].flatMap({ XtreamClient(secret: $0) }) else { return }
+        let found = try? await client.archive(streamID: id)
+        guard !Task.isCancelled else { return }
+        archives[channel.id] = found ?? []
     }
 
     func play(_ movie: Movie) {
@@ -484,18 +512,29 @@ public final class AppModel: ObservableObject {
     /// Données inventées, seulement pour les captures d'écran automatiques.
     private func loadDemo() {
         var source = Source(name: "Démo", kind: .m3u)
-        source.expiresAt = Date().addingTimeInterval(200 * 86_400)
-        let names = ["Une Info", "Canal Sud", "Ciné Nuit", "Sport Plus", "Planète Doc", "Kids Club", "Musique Live", "Régions 3", "Éco Matin", "Rétro TV", "Cuisine+", "Voyage"]
+        // La fiche App Store dit « sans abonnement » : pas de date d'abonnement sur ses images.
+        if !ProcessInfo.processInfo.arguments.contains("-vitrine") { source.expiresAt = Date().addingTimeInterval(200 * 86_400) }
+        let names = ["Info Matin", "Côte Sud", "Ciné Nuit", "Sport Plus", "Monde Doc", "Kids Club", "Musique Live", "Nos régions", "Éco Matin", "Rétro TV", "Cuisine+", "Voyage"]
         let groups = ["Généralistes", "Généralistes", "Cinéma", "Sport", "Documentaires", "Enfants", "Musique", "Généralistes", "Info", "Cinéma", "Découverte", "Découverte"]
         let titles = ["Le journal", "Grand format", "Les routes du sud", "Match du soir", "Terres sauvages", "La grande soirée", "Enquête", "Dernière séance"]
+        let about = [
+            "Le journal": "L'actualité du jour et la météo.", "Grand format": "Deux reporters sur la piste d'un trésor oublié.",
+            "Les routes du sud": "Du col au port, à vélo et sans se presser.", "Match du soir": "La finale, commentée du bord du terrain.",
+            "Terres sauvages": "Une année avec les loups du grand plateau.", "La grande soirée": "Musique, invités et surprises en public.",
+            "Enquête": "Un village, une disparition, dix suspects.", "Dernière séance": "Les plus belles scènes du cinéma muet.",
+            "Les falaises": "Une famille se retrouve au bord de la mer.", "Les petits robots": "Bip et Bop partent sauver la lune.",
+            "Concert au phare": "Un piano, une voix et l'océan.", "Nos villages": "Rencontres au marché du dimanche.",
+            "Le grand débat": "Quatre invités refont la semaine.", "Le duel des chefs": "Deux cuisines, un seul panier.",
+            "Escale à Lisbonne": "Collines, tramways et petites adresses.",
+        ]
         // `-demoVLC` lit un flux MPEG-TS, que seul le moteur VLC prend en charge.
         // `-demoSousTitres` lit un MKV sous-titré, avec VLC aussi.
         let launch = ProcessInfo.processInfo.arguments
-        let format = launch.contains("-demoSousTitres") ? "mkv" : launch.contains("-demoVLC") ? "ts" : "mp4"
+        let format = launch.contains("-demoHDR") ? "hdr.mkv" : launch.contains("-demoSousTitres") ? "mkv" : launch.contains("-demoVLC") ? "ts" : "mp4"
         let sample = Bundle.main.url(forResource: "demo", withExtension: format) ?? URL(string: "https://example.com/demo.m3u8")!
         var list = names.enumerated().map { index, name in
             Channel(id: "\(source.id.uuidString)/live/\(index)", sourceID: source.id, number: index + 1, name: name, group: groups[index],
-                    epgID: "c\(index)", locator: .direct(sample), catchup: index % 2 == 0 ? Catchup(mode: .shift, days: 7) : nil)
+                    epgID: "c\(index)", locator: .direct(sample), catchup: index % 2 == 0 || launch.contains("-vitrine") ? Catchup(mode: .shift, days: 7) : nil)
         }
         // `-demoBouquets` : assez de catégories pour devoir faire défiler.
         if launch.contains("-demoBouquets") {
@@ -505,25 +544,47 @@ public final class AppModel: ObservableObject {
             }
         }
         var xml = "<tv>"
-        let base = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 / 3600).rounded(.down) * 3600 - 4 * 3600)
+        // Jamais avant minuit : sinon, la nuit, ce programme recouvrirait la soirée d'hier.
+        let midnight = Calendar.current.startOfDay(for: Date())
+        let base = max(Date(timeIntervalSince1970: (Date().timeIntervalSince1970 / 3600).rounded(.down) * 3600 - 4 * 3600), midnight)
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(identifier: "UTC")
         formatter.dateFormat = "yyyyMMddHHmmss"
         for index in names.indices {
-            var start = base.addingTimeInterval(Double(index % 4) * 600)
+            var start = base == midnight ? base : base.addingTimeInterval(Double(index % 4) * 600)
             for slot in 0..<14 {
                 let minutes: Int = 30 + (index * 7 + slot * 5) % 4 * 20
                 let end = start.addingTimeInterval(TimeInterval(minutes * 60))
-                xml += "<programme channel=\"c\(index)\" start=\"\(formatter.string(from: start))\" stop=\"\(formatter.string(from: end))\"><title>\(titles[(index + slot) % titles.count])</title><desc>Programme de démonstration.</desc></programme>"
+                xml += "<programme channel=\"c\(index)\" start=\"\(formatter.string(from: start))\" stop=\"\(formatter.string(from: end))\"><title>\(titles[(index + slot) % titles.count])</title><desc>\(about[titles[(index + slot) % titles.count]] ?? "")</desc></programme>"
                 start = end
+            }
+        }
+        // Les sept jours passés, pour le replay.
+        let films = ["Le dernier phare", "Les vagabonds", "Orage", "Abysses", "Retour à Brume", "Contre-jour", "Dernier métro pour l'aube"]
+        let evenings = ["La grande soirée", "Les falaises", "", "Match du soir", "Terres sauvages", "Les petits robots", "Concert au phare",
+                        "Nos villages", "Le grand débat", "", "Le duel des chefs", "Escale à Lisbonne"]
+        let hours = [7.0, 9, 12, 13, 15.5, 18, 19.5, 20.75, 22.75, 24]
+        for back in 1...7 {
+            guard let day = Calendar.current.date(byAdding: .day, value: -back, to: Calendar.current.startOfDay(for: Date())) else { continue }
+            for index in names.indices {
+                let shift = [5.0, -10, 0, 15][index % 4] * 60
+                for slot in 0..<(hours.count - 1) {
+                    let start = day.addingTimeInterval(hours[slot] * 3600 + shift)
+                    let end = min(day.addingTimeInterval(hours[slot + 1] * 3600 + shift), base)
+                    guard end > start else { continue }
+                    let isFilm = slot == 7 && evenings[index].isEmpty
+                    let title = isFilm ? films[(back + index) % films.count] : slot == 7 ? evenings[index] : titles[(index + slot + back) % titles.count]
+                    let text = isFilm ? "Une nuit de tempête, un gardien et un secret que la mer gardait depuis trente ans." : about[title] ?? ""
+                    xml += "<programme channel=\"c\(index)\" start=\"\(formatter.string(from: start))\" stop=\"\(formatter.string(from: end))\"><title>\(title)</title><desc>\(text)</desc></programme>"
+                }
             }
         }
         let file = store.url("demo.xml")
         try? Data((xml + "</tv>").utf8).write(to: file)
-        guide = (try? GuideLoader.load(file: file, channels: list, from: base.addingTimeInterval(-3600), to: base.addingTimeInterval(86_400))) ?? Guide()
+        guide = (try? GuideLoader.load(file: file, channels: list, from: base.addingTimeInterval(-8 * 86_400), to: base.addingTimeInterval(86_400))) ?? Guide()
         sources = [source]
-        let movieTitles = ["L'heure bleue", "Marée haute", "Le dernier phare", "Nord", "Les vagabonds", "Orage", "La nuit des longs rivages (MULTI) FHD", "Abysses", "Sable", "Retour à Brume", "Zénith", "Contre-jour", "Le col", "Dernier métro pour l'aube"]
+        let movieTitles = ["L'heure bleue", "Marée haute", "Le dernier phare", "Nord", "Les vagabonds", "Orage", ProcessInfo.processInfo.arguments.contains("-vitrine") ? "La nuit des longs rivages" : "La nuit des longs rivages (MULTI) FHD", "Abysses", "Sable", "Retour à Brume", "Zénith", "Contre-jour", "Le col", "Dernier métro pour l'aube"]
         let movieGroups = ["FILMS RÉCEMMENT AJOUTÉS", "ANIMATION | FAMILIAL | ENFANTS", "DRAME", "COMÉDIE"]
         let demoMovies: [Movie] = movieTitles.enumerated().map { index, title in
             let rating: Double = 5 + Double(index % 5) * 0.8
@@ -539,7 +600,7 @@ public final class AppModel: ObservableObject {
             channels: list,
             movies: demoMovies,
             series: ["Les îles", "Bureau 12", "Altitude"].enumerated().map {
-                Series(id: "\(source.id.uuidString)/series/\($0.offset)", sourceID: source.id, title: $0.element, group: "Séries",
+                Series(id: "\(source.id.uuidString)/series/\($0.offset)", sourceID: source.id, title: $0.element, group: "Séries", rating: [8.1, 7.4, 0][$0.offset],
                        episodes: demoEpisodes($0.offset))
             })
         library = UserLibrary()
@@ -555,6 +616,17 @@ public final class AppModel: ObservableObject {
         queue.set("d1", .done, bytes: 734_000_000)
         queue.set("d2", .running)
         let arguments = ProcessInfo.processInfo.arguments
+        // `-essaiListe=http://…` ajoute une deuxième liste par le même chemin que le formulaire.
+        if let address = arguments.first(where: { $0.hasPrefix("-essaiListe=") }).flatMap({ URL(string: String($0.dropFirst(12))) }) {
+            Task {
+                do {
+                    try await add(name: "Deuxième", kind: .m3u, secret: SourceSecret(url: address), epgURL: nil)
+                    NSLog("%@", "ESSAI LISTE ajoutée, \(sources.count) listes, \(channels.count) chaînes")
+                } catch {
+                    NSLog("%@", "ESSAI LISTE refusée, \(sources.count) listes : \(error.localizedDescription)")
+                }
+            }
+        }
         // `-essaiTelechargement=http://…` télécharge pour de vrai, puis lit le fichier reçu.
         if let address = arguments.first(where: { $0.hasPrefix("-essaiTelechargement=") }).flatMap({ URL(string: String($0.dropFirst(21))) }) {
             let item = DownloadItem(movie: Movie(id: "essai", sourceID: source.id, title: "Essai", group: "", locator: .direct(address)))
@@ -562,15 +634,39 @@ public final class AppModel: ObservableObject {
                 downloads.remove(item.id)
                 await downloads.start { _ in address }
                 downloads.add([item])
-                for _ in 0..<50 where downloads.file(for: item.id) == nil { try? await Task.sleep(nanoseconds: 100_000_000) }
+                for _ in 0..<900 where downloads.file(for: item.id) == nil { try? await Task.sleep(nanoseconds: 100_000_000) }
                 let state = downloads.queue[item.id]
                 NSLog("%@", "ESSAI \(state?.state.rawValue ?? "absent") \(state?.bytes ?? 0) \(state?.failure ?? "")")
                 if let state, state.state == .done { playDownload(state) }
             }
             return
         }
+        // `-demoServeur=http://…` : liste vide, et chaque téléchargement demandé dans l'app reçoit vraiment ce fichier.
+        if let address = arguments.first(where: { $0.hasPrefix("-demoServeur=") }).flatMap({ URL(string: String($0.dropFirst(13))) }) {
+            for item in downloads.queue.items { downloads.remove(item.id) }
+            Task { await downloads.start { _ in address } }
+            return
+        }
         downloads.loadDemo(queue)
         if arguments.contains("-demoEpisode") { play(series[0].episodes[1], of: series[0]) }
+        // `-demoDirect=http://…` : une chaîne en direct à cette adresse.
+        if let address = arguments.first(where: { $0.hasPrefix("-demoDirect=") }).flatMap({ URL(string: String($0.dropFirst(12))) }) {
+            var channel = list[0]
+            channel.locator = .direct(address)
+            playing = PlayItem(id: channel.id, title: channel.name, urls: [address], channel: channel, zapList: list)
+        }
+        // `-demoReplayServeur=http://…` : un replay de deux heures sur un flux sans durée, à la minute près.
+        if let address = arguments.first(where: { $0.hasPrefix("-demoReplayServeur=") }).flatMap({ URL(string: String($0.dropFirst(19))) }) {
+            var channel = list[0]
+            channel.locator = .direct(address)
+            channel.catchup = Catchup(mode: .append, template: "?le={Y}{m}{d}{H}{M}", days: 7)
+            let start = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 / 3600).rounded(.down) * 3600 - 5 * 3600)
+            let programme = Programme(title: "Le journal", start: start, end: start.addingTimeInterval(7200))
+            Task {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                replay(programme, on: channel)
+            }
+        }
         if arguments.contains("-demoPlayer") { playing = item(for: list[0], in: list) }
     }
     #endif

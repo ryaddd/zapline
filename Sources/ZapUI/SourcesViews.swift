@@ -15,7 +15,7 @@ struct WelcomeView: View {
             Button("Ajouter une source") { adding = true }.buttonStyle(.borderedProminent).controlSize(.large)
         }
         .padding()
-        .sheet(isPresented: $adding) { AddSourceView() }
+        .sheet(isPresented: $adding) { AddSourceGate() }
     }
 }
 
@@ -138,9 +138,26 @@ struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
     @State private var adding = false
     @State private var removing: Source?
+    @ObservedObject private var premium = Premium.shared
+    @State private var showsPremium = false
+    @State private var reason: PremiumView.Reason?
+    #if os(iOS)
+    @AppStorage(PlayerController.windowKey) private var opensWindow = true
+    #endif
 
     var body: some View {
         Form {
+            SwiftUI.Section("Zapelio Premium") {
+                if premium.isActive {
+                    Label("Premium est actif", systemImage: "checkmark.seal.fill").foregroundStyle(Theme.accent)
+                } else {
+                    Text("Plusieurs listes, téléchargements, replay et petite fenêtre : un seul paiement, accès à vie.").foregroundStyle(Theme.secondary)
+                    Button("Découvrir Premium") {
+                        reason = nil
+                        showsPremium = true
+                    }
+                }
+            }
             SwiftUI.Section("Sources") {
                 ForEach(model.sources) { source in
                     HStack {
@@ -159,6 +176,27 @@ struct SettingsView: View {
             SwiftUI.Section("Guide TV") {
                 Text("\(model.guide.programmeCount) programmes chargés").foregroundStyle(Theme.secondary)
             }
+            #if os(iOS)
+            SwiftUI.Section("Lecture") {
+                if premium.isActive {
+                    Toggle("Continuer en petite fenêtre", isOn: $opensWindow)
+                } else {
+                    Button {
+                        reason = .window
+                        showsPremium = true
+                    } label: {
+                        LabeledContent("Continuer en petite fenêtre") { Label("Premium", systemImage: "lock.fill") }
+                    }
+                }
+                Text("Quand tu sors de l'app, la vidéo continue dans un coin de l'écran.")
+                    .font(.footnote).foregroundStyle(Theme.secondary)
+            }
+            #endif
+            SwiftUI.Section("Aide") {
+                SupportButton()
+                Text("Tes listes et tes mots de passe ne sont jamais joints au message.").font(.footnote).foregroundStyle(Theme.secondary)
+                PrivacyButton()
+            }
             SwiftUI.Section("Catégories de chaînes affichées") {
                 ForEach(model.channelGroups, id: \.self) { group in
                     Toggle(group, isOn: Binding(get: { !model.library.hiddenGroups.contains(group) },
@@ -169,7 +207,11 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
         .background(Theme.background)
-        .sheet(isPresented: $adding) { AddSourceView() }
+        .sheet(isPresented: $adding) { AddSourceGate() }
+        .sheet(isPresented: $showsPremium) { [reason] in PremiumView(reason: reason) }
+        #if DEBUG
+        .onAppear { if ProcessInfo.processInfo.arguments.contains("-demoOffre") { showsPremium = true } }
+        #endif
         .confirmationDialog("Supprimer cette source ?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { source in
             Button("Supprimer \(source.name)", role: .destructive) { model.remove(source) }
         } message: { _ in

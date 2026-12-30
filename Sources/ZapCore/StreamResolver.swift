@@ -72,6 +72,33 @@ public struct StreamResolver: Sendable {
         }
     }
 
+    /// Précision du départ d'un replay, en secondes : beaucoup de serveurs ne connaissent que la minute.
+    public static func replayStep(of catchup: Catchup) -> Double {
+        switch catchup.mode {
+        case .xtream: return 60
+        case .shift, .flussonic: return 1
+        case .template, .append:
+            let template = catchup.template ?? ""
+            return ["{utc}", "{start}", "{offset}", "{S}"].contains { template.contains($0) } ? 1 : 60
+        }
+    }
+
+    /// Adresse pour reprendre un replay plus loin ou plus près, et l'endroit exact où elle commence. Ces flux n'ont le plus
+    /// souvent pas de durée : on ne peut pas s'y déplacer, il faut redemander au serveur un autre départ.
+    public func replay(of programme: Programme, on channel: Channel, at target: Double, leaving position: Double = 0, now: Date = Date()) -> (url: URL, start: Double)? {
+        guard let catchup = channel.catchup else { return nil }
+        let step = Self.replayStep(of: catchup)
+        let origin = programme.start.timeIntervalSince1970
+        // Rien n'est enregistré au-delà de maintenant.
+        let wanted = max(0, min(target, programme.duration - 5, now.timeIntervalSince1970 - origin - 30))
+        var start = ((origin + wanted) / step).rounded(.down) * step
+        // Avancer doit toujours avancer, même arrondi à la minute.
+        if target > position, start - origin <= position, start + step < min(programme.end, now).timeIntervalSince1970 { start += step }
+        var rest = programme
+        rest.start = Date(timeIntervalSince1970: start)
+        return replayURL(for: channel, programme: rest, now: now).map { ($0, max(0, start - origin)) }
+    }
+
     private func xtream(_ prefix: [String], _ last: String) -> URL? { xtream(prefix, [last]) }
 
     private func xtream(_ prefix: [String], _ rest: [String]) -> URL? {

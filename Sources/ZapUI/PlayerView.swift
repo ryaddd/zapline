@@ -14,6 +14,8 @@ struct PlayerView: View {
     @State private var lastPointer: CGPoint?
     #else
     @State private var showVolume = false
+    @ObservedObject private var premium = Premium.shared
+    @State private var offer: PremiumView.Reason?
     #endif
     @State private var panel: Panel?
     @State private var hideTask: Task<Void, Never>?
@@ -71,6 +73,9 @@ struct PlayerView: View {
                 }
             }
             if ProcessInfo.processInfo.arguments.contains("-demoCommandes") { keepsControls = true }
+            #if os(macOS)
+            if ProcessInfo.processInfo.arguments.contains("-essaiReplay") { Task { await tryReplay() } }
+            #endif
             if ProcessInfo.processInfo.arguments.contains("-demoPleinEcran") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { fullScreen.toggle() }
             }
@@ -118,6 +123,20 @@ struct PlayerView: View {
             }
         }
         #if os(iOS)
+        .sheet(item: $offer) { PremiumView(reason: $0) }
+        .onChange(of: premium.isActive) { _ in controller.refreshWindowAccess() }
+        #endif
+        #if DEBUG && os(iOS)
+        .overlay(alignment: .center) {
+            if ProcessInfo.processInfo.arguments.contains("-essaiFenetre") {
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    Text("\(controller.engine is AppleEngine ? "Apple" : "VLC") \(controller.phase == .playing ? "joue" : "attend") \(WindowRelay.opened)")
+                        .accessibilityIdentifier("fenetre")
+                }
+            }
+        }
+        #endif
+        #if os(iOS)
         .statusBarHidden(!showControls)
         .persistentSystemOverlays(showControls ? .automatic : .hidden)
         #endif
@@ -135,7 +154,12 @@ struct PlayerView: View {
                 }
                 Spacer()
                 if item.isLive { FavoriteButton(id: item.id) }
-                button("pip.enter", "Image dans l'image") { controller.togglePictureInPicture() }
+                button("pip.enter", "Image dans l'image") {
+                    #if os(iOS)
+                    guard premium.isActive else { return offer = .window }
+                    #endif
+                    controller.togglePictureInPicture()
+                }
                 #if os(iOS)
                 fullScreenButton
                 #endif
@@ -168,10 +192,10 @@ struct PlayerView: View {
                         #endif
                     } else {
                         if item.isEpisode { episodeButton(-1) }
-                        button("gobackward.10", "Reculer de 10 secondes") { controller.skip(-10) }
+                        button("gobackward.\(Int(controller.steps.back))", "Reculer de \(Int(controller.steps.back)) secondes") { controller.skip(-controller.steps.back) }
                     }
                     button(controller.phase == .playing ? "pause.fill" : "play.fill", "Lecture ou pause") { controller.togglePlay() }
-                    if !item.isLive { button("goforward.30", "Avancer de 30 secondes") { controller.skip(30) } }
+                    if !item.isLive { button("goforward.\(Int(controller.steps.forward))", "Avancer de \(Int(controller.steps.forward)) secondes") { controller.skip(controller.steps.forward) } }
                     if item.isEpisode { episodeButton(1) }
                     Spacer()
                     if item.isLive, showsRecordButton {
@@ -247,7 +271,13 @@ struct PlayerView: View {
                         }
                         .font(.caption.monospacedDigit())
                         if StreamResolver.canReplay(programme, on: channel, now: now) {
-                            Button { model.replay(programme, on: channel) } label: { Label("Depuis le début", systemImage: "backward.end.fill") }
+                            Button {
+                                #if os(iOS)
+                                // Le lecteur couvre l'écran principal : l'offre s'ouvre ici.
+                                guard premium.isActive else { return offer = .replay }
+                                #endif
+                                model.replay(programme, on: channel)
+                            } label: { Label("Depuis le début", systemImage: "backward.end.fill") }
                                 .buttonStyle(.bordered).controlSize(.small)
                         }
                     }
@@ -393,8 +423,8 @@ struct PlayerView: View {
             Button("") { controller.togglePlay(); reveal() }.keyboardShortcut(.space, modifiers: [])
             Button("") { zap(1) }.keyboardShortcut(.upArrow, modifiers: [])
             Button("") { zap(-1) }.keyboardShortcut(.downArrow, modifiers: [])
-            Button("") { item.channel != nil ? toggle(.channels) : controller.skip(-10) }.keyboardShortcut(.leftArrow, modifiers: [])
-            Button("") { item.isLive ? previousChannel() : controller.skip(30) }.keyboardShortcut(.rightArrow, modifiers: [])
+            Button("") { item.isLive ? toggle(.channels) : controller.skip(-controller.steps.back) }.keyboardShortcut(.leftArrow, modifiers: [])
+            Button("") { item.isLive ? previousChannel() : controller.skip(controller.steps.forward) }.keyboardShortcut(.rightArrow, modifiers: [])
             Button("") { controller.isMuted.toggle() }.keyboardShortcut("m", modifiers: [])
             Button("") { fullScreen.toggle() }.keyboardShortcut("f", modifiers: [])
             Button("") { changeVolume(0.1) }.keyboardShortcut(.upArrow, modifiers: .command)
@@ -413,6 +443,44 @@ struct PlayerView: View {
         controller.fit = controller.fit == .fit ? .fill : .fit
         #endif
     }
+
+    #if DEBUG && os(macOS)
+    /// Essai automatique : se déplace dans un replay avec le vrai clavier et la vraie barre, et note où l'on arrive.
+    private func tryReplay() async {
+        func note(_ step: String) { NSLog("%@", "ESSAI REPLAY \(step) \(Int(controller.clock.position)) \(controller.phase)") }
+        func wait(_ seconds: Double) async { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
+        func press(_ code: UInt16, _ scalar: Int) {
+            guard let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeKey }) else { return note("sans fenêtre") }
+            let text = String(UnicodeScalar(scalar)!)
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                if let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [.function, .numericPad], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                windowNumber: window.windowNumber, context: nil, characters: text, charactersIgnoringModifiers: text,
+                                                isARepeat: false, keyCode: code) { NSApp.postEvent(event, atStart: false) }
+            }
+        }
+        func sliders(in view: NSView) -> [NSSlider] { ((view as? NSSlider).map { [$0] } ?? []) + view.subviews.flatMap(sliders) }
+
+        NSApp.activate(ignoringOtherApps: true)
+        for _ in 0..<40 where controller.clock.position < 2 || controller.phase != .playing { await wait(1) }
+        note("départ")
+        press(124, NSRightArrowFunctionKey)
+        await wait(0.2)
+        press(124, NSRightArrowFunctionKey)
+        await wait(12)
+        note("avancer")
+        press(123, NSLeftArrowFunctionKey)
+        await wait(12)
+        note("reculer")
+        guard let slider = NSApp.windows.compactMap(\.contentView).flatMap(sliders).max(by: { $0.bounds.width < $1.bounds.width }), let window = slider.window else { return note("sans barre") }
+        let place = slider.convert(NSPoint(x: slider.bounds.width * 0.4, y: slider.bounds.midY), to: nil)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            if let event = NSEvent.mouseEvent(with: type, location: place, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                              context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { NSApp.postEvent(event, atStart: false) }
+        }
+        await wait(12)
+        note("barre")
+    }
+    #endif
 
     /// Échap ferme d'abord la liste, puis le plein écran, puis la vidéo.
     private func escape() {

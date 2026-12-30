@@ -18,7 +18,8 @@ def jeton(cle, id, emetteur, maintenant = Time.now.to_i)
 end
 
 def appel(methode, chemin, corps = nil)
-  uri = URI("https://api.appstoreconnect.apple.com/v1/#{chemin}")
+  # Un chemin qui commence par « / » porte déjà sa version, comme « /v2/inAppPurchases ».
+  uri = URI("https://api.appstoreconnect.apple.com#{chemin.start_with?('/') ? '' : '/v1/'}#{chemin}")
   requete = Net::HTTP.const_get(methode).new(uri, 'Authorization' => "Bearer #{$jeton}", 'Content-Type' => 'application/json')
   requete.body = corps.to_json if corps
   reponse = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |h| h.request(requete) }

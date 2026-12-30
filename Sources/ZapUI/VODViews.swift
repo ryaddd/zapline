@@ -125,7 +125,12 @@ private struct PosterBrowser<Item: VODItem, Card: View>: View {
     }
 }
 
-/// Affiche et titre, avec la note sur iPhone.
+private extension Double {
+    /// « 7,4 », ou rien si le titre n'a pas de note : beaucoup de serveurs mettent alors zéro.
+    var note: String? { self > 0 ? formatted(.number.precision(.fractionLength(1))) : nil }
+}
+
+/// Affiche et titre, avec la note dans un coin.
 private struct PosterCard: View {
     let title: String
     let url: URL?
@@ -135,18 +140,19 @@ private struct PosterCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Poster(title: title, url: url)
-                #if os(iOS)
                 .overlay(alignment: .bottomLeading) {
-                    if let rating, rating > 0 {
-                        Text(rating.formatted(.number.precision(.fractionLength(1)))).font(.caption2.bold().monospacedDigit())
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 6).padding(.vertical, 3)
-                            .background(Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 6))
-                            .padding(6)
-                            .accessibilityLabel("Note \(rating.formatted(.number.precision(.fractionLength(1))))")
+                    if let note = rating?.note {
+                        HStack(spacing: 3) {
+                            Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(Theme.accent)
+                            Text(note).font(.caption.bold().monospacedDigit()).foregroundStyle(.white)
+                        }
+                        .padding(.horizontal, 6).padding(.vertical, 3)
+                        .background(Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 6))
+                        .padding(6)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Note \(note)")
                     }
                 }
-                #endif
             if let progress { ThinProgress(value: progress) }
             Text(title).font(.caption.weight(.medium)).lineLimit(2).multilineTextAlignment(.leading)
         }
@@ -204,7 +210,7 @@ struct MovieDetailView: View {
     }
 
     private var facts: String {
-        [details?.releaseDate, details?.duration, details?.genre ?? movie.group, movie.rating.map { String(format: "★ %.1f", $0) }]
+        [details?.releaseDate, details?.duration, details?.genre ?? movie.group, movie.rating?.note.map { "★ \($0)" }]
             .compactMap { $0 }.joined(separator: " · ")
     }
 }
@@ -248,7 +254,7 @@ struct SeriesDetailView: View {
                     Poster(title: series.title, url: series.poster).frame(width: 130)
                     VStack(alignment: .leading, spacing: 8) {
                         Text(series.title).font(.title2.bold())
-                        Text(series.group).font(.subheadline).foregroundStyle(Theme.secondary)
+                        Text([series.group, series.rating?.note.map { "★ \($0)" }].compactMap { $0 }.joined(separator: " · ")).font(.subheadline).foregroundStyle(Theme.secondary)
                         FavoriteButton(id: series.id)
                     }
                 }

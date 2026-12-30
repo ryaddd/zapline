@@ -12,6 +12,11 @@ public struct SearchQuery: Equatable, Sendable {
 
     public var isEmpty: Bool { words.isEmpty }
 
+    public func matches(_ text: String) -> Bool {
+        let key = text.searchKey
+        return !isEmpty && words.allSatisfy { key.contains($0) }
+    }
+
     /// Éléments trouvés ; ceux dont le nom commence par le texte cherché passent devant.
     public func filter<Item>(_ items: [Item], by name: (Item) -> String) -> [Item] {
         guard !isEmpty else { return items }

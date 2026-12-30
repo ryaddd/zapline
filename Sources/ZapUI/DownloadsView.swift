@@ -6,11 +6,21 @@ struct DownloadsView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var downloads: DownloadManager
     @State private var removing: DownloadItem?
+    @ObservedObject private var premium = Premium.shared
+    @State private var showsPremium = false
 
     var body: some View {
         let queue = downloads.queue
         Group {
-            if queue.items.isEmpty {
+            if queue.items.isEmpty, !premium.isActive {
+                VStack(spacing: 0) {
+                    EmptyState(icon: "arrow.down.circle", title: "Regarde sans connexion",
+                               message: "Avec Zapelio Premium, télécharge tes films et tes épisodes pour les voir partout.")
+                        .frame(maxHeight: 240)
+                    Button("Découvrir Premium") { showsPremium = true }.buttonStyle(.borderedProminent).controlSize(.large)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if queue.items.isEmpty {
                 EmptyState(icon: "arrow.down.circle", title: "Rien à regarder hors ligne",
                            message: "Ouvre un film ou une série, puis touche la flèche de téléchargement.")
             } else {
@@ -41,6 +51,7 @@ struct DownloadsView: View {
                 }
             }
         }
+        .sheet(isPresented: $showsPremium) { PremiumView(reason: .downloads) }
         .confirmationDialog("Supprimer ce téléchargement ?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             presenting: removing) { item in
             Button("Supprimer \(item.title)", role: .destructive) { downloads.remove(item.id) }
@@ -86,7 +97,11 @@ struct DownloadsView: View {
         case .done: return item.bytes.fileSize
         case .running:
             guard let progress = downloads.progress else { return "Connexion…" }
-            return progress.total > 0 ? "\(progress.received.fileSize) sur \(progress.total.fileSize)" : progress.received.fileSize
+            guard progress.total > 0 else {
+                // Le serveur n'annonce pas la taille : pas de temps restant possible, on montre la vitesse.
+                return progress.received.fileSize + (progress.bytesPerSecond.map { " · \(Int64($0).fileSize)/s" } ?? "")
+            }
+            return "\(progress.received.fileSize) sur \(progress.total.fileSize)" + (progress.remaining.map { "\n" + TransferRate.label($0) } ?? "")
         }
     }
 }
@@ -94,15 +109,26 @@ struct DownloadsView: View {
 /// Lance, met en pause ou relance. Avec plusieurs éléments, ajoute ceux qui manquent.
 struct DownloadButton: View {
     @EnvironmentObject private var downloads: DownloadManager
+    @ObservedObject private var premium = Premium.shared
+    @State private var showsPremium = false
     let items: [DownloadItem]
     var label: String?
 
     var body: some View {
+        content.sheet(isPresented: $showsPremium) { PremiumView(reason: .downloads) }
+    }
+
+    /// Seuls les nouveaux téléchargements demandent Premium : ceux déjà lancés ou reçus restent à leur propriétaire.
+    private func add(_ items: [DownloadItem]) {
+        if premium.isActive { downloads.add(items) } else { showsPremium = true }
+    }
+
+    @ViewBuilder private var content: some View {
         let wanted = items.filter(\.locator.isDownloadable)
         if let label {
             let missing = wanted.filter { downloads.queue[$0.id] == nil }
             if !missing.isEmpty {
-                Button { downloads.add(missing) } label: { Label(label, systemImage: "arrow.down.circle") }.buttonStyle(.bordered)
+                Button { add(missing) } label: { Label(label, systemImage: "arrow.down.circle") }.buttonStyle(.bordered)
             }
         } else if let item = wanted.first {
             let state = downloads.queue[item.id]?.state
@@ -116,7 +142,7 @@ struct DownloadButton: View {
 
     private func act(_ item: DownloadItem, _ state: DownloadItem.State?) {
         switch state {
-        case nil: downloads.add([item])
+        case nil: add([item])
         case .running, .waiting: downloads.pause(item.id)
         case .paused, .failed: downloads.resume(item.id)
         case .done: break

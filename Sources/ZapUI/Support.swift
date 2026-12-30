@@ -112,6 +112,11 @@ struct Poster: View {
     let title: String
     let url: URL?
 
+    private var placeholder: some View {
+        Text(title).font(.caption.weight(.semibold)).multilineTextAlignment(.center)
+            .foregroundStyle(Theme.secondary).padding(8)
+    }
+
     var body: some View {
         Theme.raised
             .aspectRatio(2 / 3, contentMode: .fit)
@@ -120,14 +125,45 @@ struct Poster: View {
                     if let image = phase.image {
                         image.resizable().scaledToFill()
                     } else {
-                        Text(title).font(.caption.weight(.semibold)).multilineTextAlignment(.center)
-                            .foregroundStyle(Theme.secondary).padding(8)
+                        #if DEBUG
+                        if ShowcasePoster.isOn { ShowcasePoster(title: title) } else { placeholder }
+                        #else
+                        placeholder
+                        #endif
                     }
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 }
+
+#if DEBUG
+/// `-vitrine` : affiches inventées, dessinées par le code, pour les images de la fiche App Store.
+private struct ShowcasePoster: View {
+    static let isOn = ProcessInfo.processInfo.arguments.contains("-vitrine")
+    let title: String
+
+    var body: some View {
+        // Stable d'un lancement à l'autre, contrairement à `hashValue`.
+        let seed = title.unicodeScalars.reduce(7) { ($0 * 31 + Int($1.value)) % 9973 }
+        let hue = Double(seed % 360) / 360
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            ZStack(alignment: .bottomLeading) {
+                LinearGradient(colors: [Color(hue: hue, saturation: 0.55, brightness: 0.75), Color(hue: (hue + 0.12).truncatingRemainder(dividingBy: 1), saturation: 0.8, brightness: 0.22)],
+                               startPoint: .top, endPoint: .bottom)
+                Circle().fill(Color(hue: (hue + 0.5).truncatingRemainder(dividingBy: 1), saturation: 0.35, brightness: 1).opacity(0.85))
+                    .frame(width: width * 0.46).position(x: width * (0.3 + Double(seed % 5) * 0.1), y: width * 0.5)
+                Ellipse().fill(Color(hue: hue, saturation: 0.8, brightness: 0.12))
+                    .frame(width: width * 1.7, height: width * 0.9).position(x: width * (seed % 2 == 0 ? 0.2 : 0.8), y: width * 1.38)
+                Text(title).font(.system(size: width * 0.135, weight: .heavy, design: seed % 3 == 0 ? .serif : .rounded))
+                    .foregroundStyle(.white).lineLimit(3).minimumScaleFactor(0.6).padding(width * 0.09)
+                    .padding(.bottom, width * 0.2) // place de la note
+            }
+        }
+    }
+}
+#endif
 
 struct ThinProgress: View {
     let value: Double

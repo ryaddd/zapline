@@ -137,3 +137,90 @@ final class GestesTests: XCTestCase {
         XCTAssertFalse(button("Épisode précédent", in: app).isEnabled)
     }
 }
+
+/// Sortir de l'app pendant une vidéo. L'iPad simulé ouvre la petite fenêtre ; l'iPhone simulé ne la propose pas.
+final class FenetreTests: XCTestCase {
+    private var app = XCUIApplication()
+    private var isPremium = true
+    private var windows: Int { UIDevice.current.userInterfaceIdiom == .pad ? 1 : 0 }
+
+    override func setUp() {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    private func open(_ arguments: String...) -> XCUIElement {
+        app.launchArguments = ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR", "-demo", "-essaiFenetre"] + (isPremium ? ["-demoPremium"] : []) + arguments
+        app.launch()
+        let state = app.staticTexts["fenetre"]
+        XCTAssertTrue(state.waitForExistence(timeout: 20))
+        return state
+    }
+
+    private func expect(_ state: XCUIElement, _ start: String, _ message: String) {
+        let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label BEGINSWITH %@", start), object: state)
+        XCTAssertEqual(XCTWaiter.wait(for: [done], timeout: 40), .completed, "\(message) : \(state.exists ? state.label : "absent")")
+    }
+
+    private func photo(_ name: String) {
+        let device = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+        let image = XCUIScreen.main.screenshot().image
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let data = UIGraphicsImageRenderer(size: image.size, format: format).jpegData(withCompressionQuality: 0.6) { _ in image.draw(at: .zero) }
+        print("CAPTURE:\(device)-fenetre-\(name):\(data.base64EncodedString())")
+    }
+
+    /// `engine` joue la vidéo, on sort, on revient.
+    private func leaveAndReturn(_ engine: String, _ name: String, away: UInt32 = 6, _ arguments: String...) {
+        let state = arguments.count == 1 ? open(arguments[0]) : open(arguments[0], arguments[1])
+        expect(state, "\(engine) joue 0", "La vidéo ne démarre pas")
+        sleep(4)
+        photo("\(name)-avant")
+        XCUIDevice.shared.press(.home)
+        sleep(away)
+        photo(name)
+        app.activate()
+        // Sans petite fenêtre, un film du lecteur d'Apple se met en pause : normal sur l'iPhone simulé.
+        if engine == "VLC" || windows == 1 { expect(state, "\(engine) joue \(windows)", "La vidéo ne suit pas") }
+        sleep(2)
+        photo("\(name)-retour")
+    }
+
+    /// Une chaîne de la TNT : 1440 × 1080 entrelacé, pixels larges, en `.ts`.
+    func testDirect() { leaveAndReturn("VLC", "direct", "-demoDirect=http://127.0.0.1:8765/live/tnt.ts") }
+
+    /// Un épisode MKV sous-titré.
+    func testMKV() { leaveAndReturn("VLC", "mkv", "-demoEpisode", "-demoSousTitres") }
+
+    func testMP4() { leaveAndReturn("Apple", "mp4", "-demoEpisode") }
+
+    /// L'épisode se termine pendant qu'on est dehors : le suivant doit partir dans la même fenêtre.
+    func testEpisodeSuivantDehors() {
+        leaveAndReturn("VLC", "suite", away: 45, "-demoEpisode", "-demoSousTitres")
+        XCTAssertTrue(app.staticTexts["Retour"].exists || !app.staticTexts["La traversée"].exists, "L'épisode suivant n'est pas parti")
+    }
+
+    func testReglageCoupe() {
+        let state = open("-demoEpisode", "-demoSousTitres", "-petiteFenetre", "NO")
+        expect(state, "VLC joue 0", "La vidéo ne démarre pas")
+        XCUIDevice.shared.press(.home)
+        sleep(4)
+        app.activate()
+        expect(state, "VLC joue 0", "La petite fenêtre s'ouvre malgré le réglage")
+    }
+
+    /// Version gratuite : pas de fenêtre en sortant, et le bouton du lecteur mène à l'offre.
+    func testGratuitSansFenetre() {
+        isPremium = false
+        let state = open("-demoEpisode", "-demoSousTitres", "-demoCommandes")
+        expect(state, "VLC joue 0", "La vidéo ne démarre pas")
+        XCUIDevice.shared.press(.home)
+        sleep(4)
+        app.activate()
+        expect(state, "VLC joue 0", "La petite fenêtre s'ouvre sans Premium")
+        app.buttons["Image dans l'image"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["La petite fenêtre fait partie de Premium."].waitForExistence(timeout: 20), "L'offre ne s'ouvre pas")
+        photo("offre")
+    }
+}

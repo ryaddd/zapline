@@ -14,7 +14,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "1AEDACF6D078F6882CBB49B6"
+               BlueprintIdentifier = "45C1AC544077E88B132775A1"
                BuildableName = "Zapline.app"
                BlueprintName = "Zapline"
                ReferencedContainer = "container:Zapline.xcodeproj">
@@ -30,7 +30,7 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "1AEDACF6D078F6882CBB49B6"
+            BlueprintIdentifier = "45C1AC544077E88B132775A1"
             BuildableName = "Zapline.app"
             BlueprintName = "Zapline"
             ReferencedContainer = "container:Zapline.xcodeproj">
@@ -41,7 +41,7 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "9E213B4F52BE1424A4AD79E9"
+               BlueprintIdentifier = "70510A319C04159464D5DED4"
                BuildableName = "ZaplineUITests.xctest"
                BlueprintName = "ZaplineUITests"
                ReferencedContainer = "container:Zapline.xcodeproj">
@@ -63,7 +63,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "1AEDACF6D078F6882CBB49B6"
+            BlueprintIdentifier = "45C1AC544077E88B132775A1"
             BuildableName = "Zapline.app"
             BlueprintName = "Zapline"
             ReferencedContainer = "container:Zapline.xcodeproj">
@@ -80,7 +80,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "1AEDACF6D078F6882CBB49B6"
+            BlueprintIdentifier = "45C1AC544077E88B132775A1"
             BuildableName = "Zapline.app"
             BlueprintName = "Zapline"
             ReferencedContainer = "container:Zapline.xcodeproj">

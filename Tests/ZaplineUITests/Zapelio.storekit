@@ -1,0 +1,30 @@
+{
+  "identifier" : "5A9C41E7",
+  "nonRenewingSubscriptions" : [],
+  "products" : [
+    {
+      "displayPrice" : "14.99",
+      "familyShareable" : false,
+      "internalID" : "6A0E51B2",
+      "localizations" : [
+        {
+          "description" : "Listes, hors ligne, replay, petite fenêtre",
+          "displayName" : "Zapelio Premium",
+          "locale" : "fr"
+        }
+      ],
+      "productID" : "fr.zapline.app.premium",
+      "referenceName" : "Zapelio Premium",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_locale" : "fr",
+    "_storefront" : "FRA"
+  },
+  "subscriptionGroups" : [],
+  "version" : {
+    "major" : 3,
+    "minor" : 0
+  }
+}

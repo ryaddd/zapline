@@ -12,6 +12,9 @@ public final class DownloadManager: NSObject, ObservableObject {
         var received: Int64
         /// Négatif ou nul si le serveur n'annonce pas la taille.
         var total: Int64
+        /// Secondes avant la fin, une fois la vitesse connue.
+        var remaining: TimeInterval?
+        var bytesPerSecond: Double?
         var fraction: Double? { total > 0 ? Double(received) / Double(total) : nil }
     }
 
@@ -25,6 +28,7 @@ public final class DownloadManager: NSObject, ObservableObject {
     private let store: DiskStore
     private var task: URLSessionDownloadTask?
     private var lastUpdate = Date.distantPast
+    private var rate = TransferRate()
     private lazy var session: URLSession = {
         #if os(iOS)
         // Continue quand l'app passe en arrière-plan.
@@ -36,6 +40,10 @@ public final class DownloadManager: NSObject, ObservableObject {
         configuration.timeoutIntervalForResource = 7 * 86_400
         return URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
     }()
+
+    /// Secours quand le service d'arrière-plan d'iOS refuse une tâche sans raison : l'app télécharge alors elle-même.
+    private lazy var foregroundSession = URLSession(configuration: .default, delegate: self, delegateQueue: .main)
+    private var inForeground: Set<String> = []
 
     private override init() {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -137,6 +145,7 @@ public final class DownloadManager: NSObject, ObservableObject {
             queue.set(item.id, .failed, failure: "La source de cette vidéo a été supprimée.")
             return advance()
         }
+        let session = inForeground.contains(item.id) ? foregroundSession : self.session
         let saved = store.url(resumeName(item))
         let new: URLSessionDownloadTask
         if let data = try? Data(contentsOf: saved) {
@@ -148,6 +157,7 @@ public final class DownloadManager: NSObject, ObservableObject {
         new.taskDescription = item.id
         task = new
         progress = nil
+        rate = TransferRate()
         queue.set(item.id, .running)
         new.resume()
     }
@@ -163,7 +173,8 @@ public final class DownloadManager: NSObject, ObservableObject {
             return
         }
         lastUpdate = Date()
-        progress = Progress(received: written, total: total)
+        rate.add(written)
+        progress = Progress(received: written, total: total, remaining: rate.remaining(total: total), bytesPerSecond: rate.bytesPerSecond)
     }
 
     private var freeSpace: Int64? {
@@ -213,6 +224,17 @@ public final class DownloadManager: NSObject, ObservableObject {
         // Annulé par nous : pause, suppression ou manque de place, déjà traités.
         if details.code == NSURLErrorCancelled, finished !== task { return }
         guard item.state == .running else { return }
+        #if os(iOS)
+        if details.domain == NSURLErrorDomain, details.code == NSURLErrorUnknown, inForeground.insert(id).inserted {
+            #if DEBUG
+            // Jamais dans la version envoyée : l'adresse contient les identifiants.
+            NSLog("%@", "Arrière-plan refusé, téléchargement dans l'app : \(details.userInfo)")
+            #endif
+            queue.set(id, .waiting)
+            clearTask(id)
+            return advance()
+        }
+        #endif
         if let data = details.userInfo[NSURLSessionDownloadTaskResumeData] as? Data {
             try? data.write(to: store.url(resumeName(item)), options: .atomic)
         }
@@ -220,7 +242,7 @@ public final class DownloadManager: NSObject, ObservableObject {
     }
 
     #if DEBUG
-    func loadDemo(_ demo: DownloadQueue) { queue = demo; progress = Progress(received: 412_000_000, total: 980_000_000) }
+    func loadDemo(_ demo: DownloadQueue) { queue = demo; progress = Progress(received: 412_000_000, total: 980_000_000, remaining: 170) }
     #endif
 }
 

@@ -65,6 +65,21 @@ final class PlayerController: ObservableObject {
     private var loadingSince = Date()
     private var retries = 0
     private var pauseWanted = false
+    /// Replay : endroit de l'émission où commence le flux en cours, et déplacement demandé.
+    private var origin = 0.0
+    private var jump: Task<Void, Never>?
+    private var jumpedAt = Date.distantPast
+    #if os(iOS)
+    /// Réservée à Premium. Réglage « Continuer en petite fenêtre », actif au départ.
+    static let windowKey = "petiteFenetre"
+    private static var opensWindow: Bool {
+        Premium.shared.isActive && (UserDefaults.standard.object(forKey: windowKey) == nil || UserDefaults.standard.bool(forKey: windowKey))
+    }
+    private var wentOut = false
+    private var observers: [NSObjectProtocol] = []
+    /// Gardé d'une vidéo à l'autre, pour que la petite fenêtre reste ouverte.
+    private lazy var screen = makeScreen()
+    #endif
 
     static var recordingsFolder: URL {
         #if os(macOS)
@@ -79,14 +94,18 @@ final class PlayerController: ObservableObject {
         saveProgress()
         stopRecording()
         // Un lecteur VLC arrivé au bout ne repart pas toujours : on en prend un neuf.
-        if phase == .ended { shutEngine() }
+        // Celui d'Apple repart : on le garde, et la petite fenêtre avec.
+        if phase == .ended, engine is VLCEngine { shutEngine() }
         self.item = item
         retries = 0
+        origin = 0
+        cancelJump()
         clock.duration = 0
         tracks = TrackState()
         wantedTracks = nil
         attempts = Self.plan(item.urls)
         #if os(iOS)
+        watchExits()
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
         #endif
@@ -104,6 +123,58 @@ final class PlayerController: ObservableObject {
         }
     }
 
+    private func makeVLC() -> VLCEngine {
+        #if os(iOS)
+        VLCEngine(subtitleSize: subtitleSize, screen: screen)
+        #else
+        VLCEngine(subtitleSize: subtitleSize)
+        #endif
+    }
+
+    #if os(iOS)
+    private func makeScreen() -> VLCScreen {
+        let screen = VLCScreen()
+        screen.onPlay = { [weak self] playing in
+            guard let self else { return }
+            // Un direct mis en pause dehors repart au présent en revenant dans l'app.
+            if playing { self.engine?.play() } else {
+                self.pauseWanted = self.item?.isLive == false
+                self.engine?.pause()
+            }
+        }
+        screen.onSkip = { [weak self] in self?.skip($0) }
+        return screen
+    }
+
+    /// Au départ d'une vidéo, et quand Premium est acheté ou remboursé pendant la lecture.
+    func refreshWindowAccess() {
+        (engine as? AppleEngine)?.opensWindow = Self.opensWindow
+        (engine as? VLCEngine)?.opensWindow = Self.opensWindow
+    }
+
+    private func watchExits() {
+        guard observers.isEmpty else { return }
+        let center = NotificationCenter.default
+        observers = [
+            center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.wentOut = true }
+            },
+            center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.comeBack() }
+            },
+        ]
+    }
+
+    /// De retour dans l'app : la vidéo reprend sa place, et un direct arrêté dehors repart au présent.
+    private func comeBack() {
+        guard wentOut else { return }
+        wentOut = false
+        (engine as? AppleEngine)?.closeWindow()
+        (engine as? VLCEngine)?.closeWindow()
+        if item?.isLive == true, phase == .paused, !pauseWanted { retry() }
+    }
+    #endif
+
     private func next() {
         guard let item, !attempts.isEmpty else { return }
         start(attempts.removeFirst(), of: item, at: item.startAt)
@@ -112,6 +183,7 @@ final class PlayerController: ObservableObject {
     /// Relance le flux en cours au même endroit, avec un moteur neuf.
     private func restart() {
         guard let item, let current else { return }
+        if item.isReplay { return go(to: clock.position, delay: 0) }
         stopRecording()
         let place = item.isLive ? nil : clock.position
         wantedTracks = tracks
@@ -122,14 +194,19 @@ final class PlayerController: ObservableObject {
 
     private func start(_ attempt: Attempt, of item: PlayItem, at place: Double?) {
         current = attempt
-        clock.position = place ?? 0
+        clock.position = origin + (place ?? 0)
         phase = .loading
         loadingSince = Date()
         if (engine is VLCEngine) != attempt.useVLC || engine == nil {
             shutEngine()
-            engine = attempt.useVLC ? VLCEngine(subtitleSize: subtitleSize) : AppleEngine()
+            engine = attempt.useVLC ? makeVLC() : AppleEngine()
             (engine as? AppleEngine)?.subtitleSize = subtitleSize
         }
+        #if os(iOS)
+        refreshWindowAccess()
+        (engine as? VLCEngine)?.isLive = item.isLive
+        (engine as? AppleEngine)?.keepsSound = item.isLive
+        #endif
         engine?.onEvent = { [weak self] in self?.handle($0) }
         engine?.load(attempt.url, userAgent: item.channel?.userAgent ?? HTTP.userAgent,
                      referrer: item.channel?.referrer, startAt: place)
@@ -183,6 +260,7 @@ final class PlayerController: ObservableObject {
 
     func retry() {
         guard let item else { return }
+        if item.isReplay { return go(to: phase == .ended && reachedEnd ? 0 : clock.position, delay: 0) }
         if phase == .ended { shutEngine() }
         retries = 0
         attempts = Self.plan(item.urls)
@@ -198,15 +276,22 @@ final class PlayerController: ObservableObject {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 guard let self, let engine = self.engine else { return }
                 // VLC ne signale pas toujours la fin du chargement : si la position avance, c'est que ça joue.
+                // Un déplacement est en route : l'horloge montre déjà l'arrivée.
+                guard self.jump == nil else { continue }
                 let before = self.clock.position
-                let advance = engine.position - before
+                // Juste après un déplacement, le moteur peut encore donner la position du flux précédent.
+                let place = self.jumpedAt.timeIntervalSinceNow > -3 ? 0 : engine.position
+                let advance = self.origin + place - before
                 if self.phase == .loading, advance > 0.2, advance < 3 { self.handle(.playing) }
                 // Avant de jouer, un moteur neuf annonce zéro : on garde la position de départ.
-                if engine.position > 0 || self.clock.position < 1 { self.clock.position = engine.position }
+                if place > 0 || self.clock.position < 1 { self.clock.position = self.origin + place }
                 self.refreshTracks(of: engine)
+                #if os(iOS)
+                (engine as? VLCEngine)?.refreshWindow()
+                #endif
                 // VLC ignore le volume tant que le son n'a pas démarré : on le lui redonne.
                 if abs(engine.volume - self.volume) > 0.02 { engine.volume = self.volume }
-                self.clock.duration = engine.duration
+                self.clock.duration = self.item?.replay?.length ?? engine.duration
                 // Ni toujours la fin (le moteur d'Apple, si) : une vidéo arrêtée sur ses dernières secondes est finie.
                 stillness = self.clock.position == before ? stillness + 1 : 0
                 if engine is VLCEngine, stillness >= 5, self.item?.isLive == false, self.phase == .playing || self.phase == .loading,
@@ -265,9 +350,49 @@ final class PlayerController: ObservableObject {
 
     func seek(to seconds: Double) {
         let target = min(max(0, seconds), max(0, clock.duration - 1))
+        if let replay = item?.replay {
+            // Un vrai fichier se parcourt normalement ; sinon, on redemande le flux au serveur.
+            let place = target - origin
+            guard jump == nil, replay.step < 60, let engine, engine.canSeek, place >= 0, place < engine.duration - 1 else { return go(to: target) }
+        }
         clock.position = target
-        engine?.seek(to: target)
+        engine?.seek(to: target - origin)
     }
+
+    /// Rouvre le replay à un autre moment. Plusieurs appuis de suite ne font qu'une demande au serveur.
+    private func go(to target: Double, delay: Double = 0.5) {
+        guard let item, let replay = item.replay else { return }
+        let leaving = jump == nil ? clock.position : origin
+        if jump == nil { origin = leaving }
+        jump?.cancel()
+        clock.position = target
+        phase = .loading
+        loadingSince = Date()
+        jump = Task { [weak self] in
+            if delay > 0 { try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000)) }
+            guard !Task.isCancelled, let self, self.item == item else { return }
+            self.jump = nil
+            guard let found = replay.address(target, leaving) else { return self.phase = .failed("Impossible d'aller à cet endroit") }
+            self.stopRecording()
+            self.wantedTracks = self.tracks
+            self.restartedAt = Date()
+            // Un moteur neuf : celui d'avant garde parfois un reste du flux précédent.
+            self.shutEngine()
+            self.origin = found.start
+            self.jumpedAt = Date()
+            self.attempts = Self.plan([found.url])
+            self.next()
+        }
+    }
+
+    private func cancelJump() {
+        jump?.cancel()
+        jump = nil
+        jumpedAt = .distantPast
+    }
+
+    /// Pas des boutons reculer et avancer.
+    var steps: (back: Double, forward: Double) { (item?.replay?.step ?? 1) >= 60 ? (60, 60) : (10, 30) }
 
     func skip(_ seconds: Double) {
         guard clock.duration > 0 else { return }
@@ -307,6 +432,11 @@ final class PlayerController: ObservableObject {
         saveProgress()
         stopRecording()
         ticker?.cancel()
+        cancelJump()
+        #if os(iOS)
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+        #endif
         shutEngine()
         item = nil
     }
@@ -342,7 +472,7 @@ struct VideoSurface: View {
         ZStack {
             Color.black
             if let engine = controller.engine {
-                EngineSurface(engine: engine).id(ObjectIdentifier(engine)).allowsHitTesting(false)
+                EngineSurface(engine: engine).id(ObjectIdentifier(engine.view)).allowsHitTesting(false)
             }
             switch controller.phase {
             case .loading:

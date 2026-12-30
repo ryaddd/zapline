@@ -2,7 +2,7 @@
 import PackageDescription
 
 var packageDependencies: [Package.Dependency] = []
-var uiDependencies: [Target.Dependency] = ["ZapCore"]
+var uiDependencies: [Target.Dependency] = ["ZapCore", "VLCImages"]
 
 // VLC n'existe que pour les plateformes Apple. Sous Linux on ne compile que le moteur et ses tests.
 #if os(macOS)
@@ -21,6 +21,7 @@ let package = Package(
     targets: [
         .systemLibrary(name: "CZlib"),
         .target(name: "ZapCore", dependencies: ["CZlib"]),
+        .target(name: "VLCImages"),
         .target(name: "ZapUI", dependencies: uiDependencies),
         .testTarget(name: "ZapCoreTests", dependencies: ["ZapCore"]),
     ]

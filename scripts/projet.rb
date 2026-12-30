@@ -36,7 +36,7 @@ target.build_configurations.each do |configuration|
     'IPHONEOS_DEPLOYMENT_TARGET' => '16.0',
     'MACOSX_DEPLOYMENT_TARGET' => '13.0',
     'SWIFT_VERSION' => '5.0',
-    'MARKETING_VERSION' => '0.4.7',
+    'MARKETING_VERSION' => '1.0',
     'CURRENT_PROJECT_VERSION' => '1',
     'GENERATE_INFOPLIST_FILE' => 'NO',
     'INFOPLIST_FILE' => 'App/Info.plist',
@@ -50,7 +50,10 @@ end
 
 # Gestes essayés sur le simulateur (Tests/ZaplineUITests). N'entre pas dans l'app.
 essais = project.new_target(:ui_test_bundle, 'ZaplineUITests', :ios, '16.0')
-essais.add_file_references([project.new_group('ZaplineUITests', 'Tests/ZaplineUITests').new_file('GestesTests.swift')])
+dossier = project.new_group('ZaplineUITests', 'Tests/ZaplineUITests')
+essais.add_file_references(%w[GestesTests.swift PremiumTests.swift].map { |nom| dossier.new_file(nom) })
+# Boutique simulée d'Apple : elle reste dans les essais.
+essais.add_resources([dossier.new_file('Zapelio.storekit')])
 essais.frameworks_build_phase.clear
 essais.add_dependency(target)
 essais.build_configurations.each do |configuration|

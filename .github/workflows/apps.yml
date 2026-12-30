@@ -3,13 +3,42 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      zip:
+        description: Remplacer le zip Mac public par cette version (sans achat possible, donc limitée au gratuit)
+        type: boolean
+        default: false
+      fenetre:
+        description: Seulement la petite fenêtre, sur iPad
+        type: boolean
+        default: false
+      seul:
+        description: Un seul essai, par exemple PremiumTests/testSignalerUnProbleme, sur iPhone et iPad
+        default: ""
+      puce:
+        description: Seulement les images de VLC sur Mac
+        type: boolean
+        default: false
+      machine:
+        description: Sorte de machine Mac, si l'une se fait trop attendre
+        type: choice
+        options: [macos-15, macos-26]
+        default: macos-15
+      vitrine:
+        description: Seulement les images de la fiche App Store
+        type: boolean
+        default: false
+      perso:
+        description: Zip Mac personnel, Premium ouvert, chiffré avec ce certificat (base64). « effacer » retire le dernier.
+        default: ""
 permissions:
   contents: read
 concurrency:
-  group: apps-${{ github.ref }}
+  group: apps-${{ github.ref }}-${{ inputs.vitrine && 'vitrine' || inputs.puce && 'puce' || inputs.fenetre && 'fenetre' || inputs.seul || inputs.perso && 'perso' || 'essais' }}-${{ inputs.machine }}
   cancel-in-progress: true
 jobs:
   moteur:
+    if: ${{ !inputs.vitrine && !inputs.perso }}
     # Rapide et peu coûteux : inutile d'occuper un Mac si les tests échouent.
     runs-on: ubuntu-latest
     container: swift:6.2-noble
@@ -19,8 +48,9 @@ jobs:
       - run: swift test
 
   iphone:
+    if: ${{ !inputs.puce && !inputs.vitrine && !inputs.fenetre && !inputs.seul }}
     needs: moteur
-    runs-on: macos-26
+    runs-on: ${{ inputs.machine || 'macos-15' }}
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
@@ -28,8 +58,10 @@ jobs:
         with:
           path: paquets
           key: vlc-${{ hashFiles('Package.swift') }}
+      - name: Choisir Xcode 26
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)"
       - name: Compiler pour le simulateur
-        run: xcodebuild build-for-testing -project Zapline.xcodeproj -scheme Zapline -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build -clonedSourcePackagesDirPath paquets ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -quiet
+        run: xcodebuild build-for-testing -project Zapline.xcodeproj -scheme Zapline -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build -clonedSourcePackagesDirPath paquets ARCHS=arm64 CODE_SIGN_IDENTITY=- -quiet
       - name: Démarrer l'iPhone simulé
         timeout-minutes: 20
         run: |
@@ -37,6 +69,8 @@ jobs:
           sim() { d=$1; shift; perl -e 'alarm shift; exec @ARGV' "$d" xcrun simctl "$@"; }
           APP=build/Build/Products/Debug-iphonesimulator/Zapelio.app
           cp Tests/Media/demo.* "$APP/"
+          # Une app sans signature n'a ni trousseau ni téléchargements d'arrière-plan : on signe pour la machine seule.
+          codesign --force --sign - --preserve-metadata=entitlements "$APP"
           ID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
           sim 60 boot "$ID"
           sim 840 bootstatus "$ID" | tail -3
@@ -46,13 +80,28 @@ jobs:
         timeout-minutes: 16
         shell: bash
         run: |
-          xcodebuild test-without-building -project Zapline.xcodeproj -scheme Zapline -destination "id=$ID" -derivedDataPath build -clonedSourcePackagesDirPath paquets 2>&1 | grep -E "CAPTURE:|Test Case|error:|\\*\\* TEST"
+          # Si l'app occupe le processeur sans répondre, on garde la trace de ce qu'elle fait.
+          surveiller() {
+            set +e; n=0; vu=0
+            while [ $n -lt 4 ]; do
+              sleep 5
+              P=$(pgrep -f 'Zapelio.app/Zapelio' | head -1); [ -n "$P" ] || { vu=0; continue; }
+              C=$(ps -o %cpu= -p "$P" | cut -d. -f1 | tr -d ' ')
+              [ "${C:-0}" -ge 90 ] && vu=$((vu+1)) || vu=0
+              if [ $vu -ge 4 ]; then n=$((n+1)); vu=0; sample "$P" 3 -file "/tmp/fige-$n.txt" >/dev/null 2>&1; fi
+            done
+          }
+          surveiller & SURVEILLE=$!
+          trap 'kill $SURVEILLE || true; uptime; for f in /tmp/fige-*.txt; do [ -f "$f" ] && { echo "== $f"; sed -n "/Call graph/,\$p" "$f" | head -70 | cut -c1-200; }; done; true' EXIT
+          xcodebuild test-without-building -only-testing:ZaplineUITests/GestesTests -project Zapline.xcodeproj -scheme Zapline -destination "id=$ID" -derivedDataPath build -clonedSourcePackagesDirPath paquets 2>&1 | grep -E "CAPTURE:|Test Case|error:|\\*\\* TEST"
       - name: Lancer et photographier
         if: always()
         timeout-minutes: 20
         run: |
           sim() { d=$1; shift; perl -e 'alarm shift; exec @ARGV' "$d" xcrun simctl "$@"; }
           mkdir captures
+          # Fichier servi par la machine : GitHub refuse parfois (erreur 429).
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory Tests/Media >/dev/null 2>&1 &
           photo() {
             nom=$1; shift
             echo "== $nom"
@@ -61,6 +110,10 @@ jobs:
             sim 60 io "$ID" screenshot "captures/$nom.png" || sim 60 io "$ID" screenshot "captures/$nom.png"
             sim 60 spawn "$ID" launchctl list | grep -q fr.zapline.app
           }
+          # Quel décodeur VLC choisit, et avec quelles conversions.
+          sim 60 launch --terminate-running-process --console-pty "$ID" fr.zapline.app -AppleLanguages "(fr)" -demo -demoEpisode -demoSousTitres -journalVLC > vlc.txt 2>&1 &
+          sleep 25
+          grep -aiE "decoder|videotoolbox|blend|chroma|vmem|filter|ESSAI" vlc.txt | cut -c1-220 | uniq | head -60 || true
           photo sous-titres -demo -demoEpisode -demoSousTitres -demoPleinEcran
           photo sous-titres-avant -demo -demoEpisode -demoSousTitres -demoPleinEcran -tailleSousTitres 100
           photo reglages -demo -demoEpisode -demoSousTitres -demoReglages
@@ -70,7 +123,10 @@ jobs:
           photo direct -demo -ecran=Direct
           photo telechargements -demo "-ecran=Téléchargements"
           photo compte -demo -ecran=Compte
-          photo guide -demo "-ecran=Guide TV"
+          photo guide -demo "-ecran=Guide et replay"
+          photo replay -demo "-ecran=Guide et replay" -demoReplay
+          photo recherche-guide -demo "-ecran=Guide et replay" -demoRecherche=terres
+          photo chaine -demo "-ecran=Guide et replay" -demoChaine
           photo films -demo -ecran=Films
           photo categories -demo -ecran=Films -demoCategories
           photo recherche-films -demo -ecran=Films -demoRecherche=nuit
@@ -80,11 +136,14 @@ jobs:
           photo lecteur -demo -demoPlayer -demoCommandes
           photo paysage -demo -demoPlayer -demoCommandes -demoPleinEcran
           photo liste -demo -demoPlayer -demoListe
-          (cd Tests/Media && python3 -m http.server 8765 >/dev/null 2>&1 &)
-          curl -s --max-time 5 --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8765/demo.mp4
-          photo hors-ligne -demo -essaiTelechargement=http://127.0.0.1:8765/demo.mp4
+          photo hors-ligne -demo "-essaiTelechargement=http://127.0.0.1:8765/demo.mp4"
           DONNEES=$(sim 60 get_app_container "$ID" fr.zapline.app data)
-          cmp Tests/Media/demo.mp4 "$DONNEES/Library/Application Support/Zapline/Downloads/"*.mp4 && echo "ESSAI iPhone : fichier identique"
+          # Le simulateur peut mettre plus d'une minute à livrer un téléchargement d'arrière-plan.
+          for i in $(seq 90); do ls "$DONNEES/Library/Application Support/Zapline/Downloads/"*.mp4 >/dev/null 2>&1 && break; sleep 1; done
+          sim 60 spawn "$ID" log show --last 4m --style compact --predicate 'process == "Zapelio" AND (eventMessage CONTAINS "ESSAI" OR eventMessage CONTAINS "Arrière-plan")' | cut -c1-900 || true
+          cat "$DONNEES/Library/Application Support/Zapline/Downloads/queue.json"; echo " après $i s"
+          cmp Tests/Media/demo.mp4 "$DONNEES/Library/Application Support/Zapline/Downloads/"*.mp4
+          echo "ESSAI iPhone : fichier identique"
           photo lecteur-vlc -demo -demoPlayer -demoVLC
       - name: Petites captures dans le journal
         if: always()
@@ -99,12 +158,71 @@ jobs:
           name: captures-iphone
           path: captures
 
+  achat:
+    # Gratuit et payant, avec la boutique simulée d'Apple. Elle ne marche plus en ligne de commande
+    # sur les simulateurs récents (26.5) : on prend une version d'iOS où elle marche encore.
+    # iPhone et iPad sur la même machine : elles se font attendre.
+    if: ${{ !inputs.puce && !inputs.vitrine }}
+    needs: moteur
+    runs-on: ${{ inputs.machine || 'macos-15' }}
+    timeout-minutes: 60
+    env:
+      ESSAIS: ${{ !inputs.fenetre && '-only-testing:ZaplineUITests/PremiumTests' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: paquets
+          key: vlc-${{ hashFiles('Package.swift') }}
+      - name: Choisir Xcode 26 et les simulateurs
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)"
+          xcodebuild -version
+          for v in 26-2 26-1 26-0 18-6 18-5; do
+            trouver() { xcrun simctl list devices available -j | jq -r --arg v "iOS-$v" --arg a "$1" '[.devices | to_entries[] | select(.key | endswith($v)) | .value[] | select(.name | startswith($a))][0].udid // empty'; }
+            IPHONE=$(trouver iPhone); IPAD=$(trouver iPad)
+            [ -n "$IPHONE" ] && [ -n "$IPAD" ] && break
+          done
+          [ -n "$IPHONE" ] && [ -n "$IPAD" ] || { xcrun simctl list runtimes; echo "::error::Aucun simulateur compatible"; exit 1; }
+          echo "Simulateur : iOS $v"
+          echo "IPHONE=$IPHONE" >> "$GITHUB_ENV"
+          echo "IPAD=$IPAD" >> "$GITHUB_ENV"
+      - name: Compiler pour le simulateur
+        run: |
+          xcodebuild build-for-testing -project Zapline.xcodeproj -scheme Zapline -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build -clonedSourcePackagesDirPath paquets ARCHS=arm64 CODE_SIGN_IDENTITY=- -quiet
+          cp Tests/Media/demo.* build/Build/Products/Debug-iphonesimulator/Zapelio.app/
+          codesign --force --sign - --preserve-metadata=entitlements build/Build/Products/Debug-iphonesimulator/Zapelio.app
+          cat > essayer.sh <<'FIN'
+          set -o pipefail
+          # Les fichiers viennent du dépôt, par internet. En cas d'erreur 429, un serveur local marche aussi (voir le job iphone).
+          export TEST_RUNNER_FICHIERS="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/Tests/Media"
+          curl -sf -o /dev/null "$TEST_RUNNER_FICHIERS/liste.m3u"
+          xcrun simctl boot "$1"
+          perl -e 'alarm shift; exec @ARGV' 840 xcrun simctl bootstatus "$1" | tail -3
+          pgrep -f 'http.server 8765' >/dev/null || (python3 -m http.server 8765 --bind 127.0.0.1 --directory Tests/Media >/dev/null 2>&1 &)
+          xcodebuild test-without-building ${{ inputs.seul && format('-only-testing:ZaplineUITests/{0}', inputs.seul) || '$ESSAIS -only-testing:ZaplineUITests/FenetreTests' }} -project Zapline.xcodeproj -scheme Zapline -destination "id=$1" -derivedDataPath build -clonedSourcePackagesDirPath paquets 2>&1 | grep -E "CAPTURE:|Test Case|error:|\*\* TEST"
+          code=$?
+          echo "== CALQUE"
+          xcrun simctl spawn "$1" log show --last 15m --style compact --predicate 'process == "Zapelio" AND eventMessage CONTAINS "ESSAI"' | cut -c1-330 | tail -150
+          xcrun simctl shutdown "$1"
+          exit $code
+          FIN
+      - name: Essayer gratuit et payant sur iPhone
+        if: ${{ !inputs.fenetre }}
+        timeout-minutes: 25
+        run: bash essayer.sh "$IPHONE"
+      - name: Essayer gratuit et payant sur iPad
+        if: success() || failure()
+        timeout-minutes: 25
+        run: bash essayer.sh "$IPAD"
+
   mac:
+    if: ${{ !inputs.seul && !inputs.fenetre && !inputs.vitrine }}
     needs: moteur
     permissions:
       contents: write
     # Les machines macos-26 se font souvent attendre ; celles-ci ont aussi Xcode 26.
-    runs-on: macos-15
+    runs-on: ${{ inputs.machine || 'macos-15' }}
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
@@ -137,6 +255,24 @@ jobs:
         with:
           name: Zapelio-Mac
           path: Zapelio-Mac.zip
+      - name: Images de VLC avec la puce vidéo, comme sur un vrai iPhone
+        run: |
+          mkdir -p captures-puce
+          cp Tests/Media/live/hdr.mkv build/Build/Products/Debug/Zapelio.app/Contents/Resources/demo.hdr.mkv
+          codesign --force --sign - --entitlements App/Mac.entitlements build/Build/Products/Debug/Zapelio.app
+          essai() {
+            nom=$1; shift
+            build/Build/Products/Debug/Zapelio.app/Contents/MacOS/Zapelio -AppleLanguages "(fr)" -demo -demoEpisode -demoSousTitres -journalVLC "-essaiImage=$nom.jpg" "$@" > "puce-$nom.log" 2>&1 &
+            pid=$!; sleep 16; ps -o %cpu= -p $pid || true; kill $pid; wait $pid || true
+            echo "== PUCE $nom"
+            grep -aE "ESSAI|video decoder module|vout display module|blend|croppadd|OSD/Sub|chroma|video filter|converter|late|vt " "puce-$nom.log" | grep -v "might be displayed\|too late" | cut -c1-200 | uniq | head -70; echo "retards : $(grep -c "too late" "puce-$nom.log")"
+            F=$(sed -n 's/.*ESSAI IMAGE \(\/.*\.jpg\).*/\1/p' "puce-$nom.log" | head -1)
+            [ -f "$F" ] && { sips --resampleHeight 540 "$F" --out petite.jpg >/dev/null; echo "CAPTURE:puce-$nom:$(base64 -i petite.jpg | tr -d '\n')"; } || echo "pas d'image"
+          }
+          essai sous-titres
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory Tests/Media >/dev/null 2>&1 &
+          essai tnt "-demoDirect=http://127.0.0.1:8765/live/tnt.ts"
+          essai hdr -demoHDR
       - name: Lancer et photographier
         timeout-minutes: 18
         run: |
@@ -158,12 +294,31 @@ jobs:
           photo mac-films -demo -ecran=Films
           photo mac-recherche -demo -ecran=Films -demoRecherche=nuit
           photo mac-telechargements -demo "-ecran=Téléchargements"
-          photo mac-guide -demo "-ecran=Guide TV"
+          photo mac-guide -demo "-ecran=Guide et replay"
+          photo mac-replay -demo "-ecran=Guide et replay" -demoReplay
+          photo mac-chaine -demo "-ecran=Guide et replay" -demoChaine
           (cd Tests/Media && python3 -m http.server 8765 >/dev/null 2>&1 &)
           curl -s --max-time 5 --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8765/demo.mp4
+          # Se déplacer dans un replay sans durée : clavier, puis barre.
+          build/Build/Products/Debug/Zapelio.app/Contents/MacOS/Zapelio -demo -demoPremium -demoCommandes -essaiReplay -demoReplayServeur=http://127.0.0.1:8765/live/tnt.ts > replay.log 2>&1 &
+          pid=$!
+          for i in $(seq 90); do grep -qE "ESSAI REPLAY (barre|sans)" replay.log && break; sleep 1; done
+          screencapture -x captures/mac-replay-avance.png || true
+          kill $pid; wait $pid || true
+          grep "ESSAI REPLAY" replay.log
+          awk '/ESSAI REPLAY/ { for (i = 1; i <= NF; i++) if ($i == "REPLAY") { p[$(i+1)] = $(i+2); e[$(i+1)] = $(i+3) } }
+               END { exit !(p["avancer"] >= 120 && p["avancer"] < 180 && p["reculer"] >= 60 && p["reculer"] < 125 && p["barre"] > 1800 && p["barre"] < 4000 && e["barre"] == "playing") }' replay.log
           photo mac-hors-ligne -demo -essaiTelechargement=http://127.0.0.1:8765/demo.mp4
           grep ESSAI mac-hors-ligne.log
           grep -q "ESSAI done $(stat -f %z Tests/Media/demo.mp4)" mac-hors-ligne.log
+          # Deuxième liste : refusée en gratuit, ajoutée en Premium.
+          photo mac-gratuit -demo -ecran=Réglages -essaiListe=http://127.0.0.1:8765/liste.m3u
+          grep "ESSAI LISTE" mac-gratuit.log
+          grep -q "ESSAI LISTE refusée, 1 listes" mac-gratuit.log
+          photo mac-premium -demo -demoPremium -ecran=Réglages -essaiListe=http://127.0.0.1:8765/liste.m3u
+          grep "ESSAI LISTE" mac-premium.log
+          grep -q "ESSAI LISTE ajoutée, 2 listes" mac-premium.log
+          photo mac-offre -demo -ecran=Réglages -demoOffre
           photo mac-lecteur -demo -demoPlayer -demoCommandes
           photo mac-plein-ecran -demo -demoPlayer -demoCommandes -demoPleinEcran
           photo mac-liste -demo -demoPlayer -demoListe
@@ -210,9 +365,145 @@ jobs:
           name: captures-mac
           path: captures
       - name: Mettre à jour le lien de téléchargement fixe
-        if: github.ref == 'refs/heads/main'
+        # Depuis la 0.5.0, l'achat ne marche que par l'App Store : le zip reste en 0.4.7, complet, sauf demande.
+        if: github.ref == 'refs/heads/main' && inputs.zip
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view mac >/dev/null 2>&1 || gh release create mac --target main --title "Zapelio pour Mac" --notes "Toujours la dernière version. Au premier lancement : Réglages > Confidentialité et sécurité > Ouvrir quand même."
           gh release upload mac Zapelio-Mac.zip --clobber
+
+  vitrine:
+    # Grandes captures pour la fiche App Store, avec des affiches inventées. À la demande seulement.
+    if: inputs.vitrine
+    runs-on: ${{ inputs.machine || 'macos-15' }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: paquets
+          key: vlc-${{ hashFiles('Package.swift') }}
+      - name: Compiler
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)"
+          xcodebuild -project Zapline.xcodeproj -scheme Zapline -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build -clonedSourcePackagesDirPath paquets ARCHS=arm64 CODE_SIGN_IDENTITY=- -quiet
+          xcodebuild -project Zapline.xcodeproj -scheme Zapline -configuration Debug -destination 'generic/platform=macOS' -derivedDataPath build -clonedSourcePackagesDirPath paquets ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -quiet
+      - name: iPhone et iPad
+        run: |
+          mkdir captures
+          APP=build/Build/Products/Debug-iphonesimulator/Zapelio.app
+          for type in "iPhone 17 Pro Max" "iPad Pro 13-inch"; do
+            ID=$(xcrun simctl list devices available -j | jq -r --arg a "$type" '[.devices[][] | select(.name | startswith($a))][-1].udid')
+            nom=$(echo "$type" | cut -d' ' -f1 | tr 'A-Z' 'a-z')
+            xcrun simctl boot "$ID"
+            perl -e 'alarm shift; exec @ARGV' 840 xcrun simctl bootstatus "$ID" | tail -1
+            # Date en français dans la barre de l'iPad.
+            xcrun simctl spawn "$ID" defaults write -g AppleLanguages -array fr
+            xcrun simctl spawn "$ID" defaults write -g AppleLocale fr_FR
+            xcrun simctl shutdown "$ID"; xcrun simctl boot "$ID"
+            perl -e 'alarm shift; exec @ARGV' 600 xcrun simctl bootstatus "$ID" | tail -1
+            xcrun simctl status_bar "$ID" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
+            xcrun simctl install "$ID" "$APP"
+            photo() {
+              f="captures/vitrine-$nom-$1.png"; shift
+              xcrun simctl launch --terminate-running-process "$ID" fr.zapline.app -AppleLanguages "(fr)" -AppleLocale fr_FR -demo -vitrine "$@"
+              sleep 9
+              xcrun simctl io "$ID" screenshot "$f"
+            }
+            photo accueil
+            photo films -ecran=Films
+            photo direct -ecran=Direct
+            photo guide "-ecran=Guide et replay"
+            photo replay "-ecran=Guide et replay" -demoReplay -demoPremium
+            photo chaine "-ecran=Guide et replay" -demoChaine -demoPremium
+            photo telechargements "-ecran=Téléchargements" -demoPremium
+            photo offre -ecran=Réglages -demoOffre
+            xcrun simctl shutdown "$ID"
+          done
+      - name: Mac
+        if: success() || failure()
+        run: |
+          APP=build/Build/Products/Debug/Zapelio.app
+          find "$APP/Contents/Frameworks" -maxdepth 1 -name '*.framework' -exec codesign --force --sign - {} \;
+          find "$APP/Contents/MacOS" -name '*.dylib' -exec codesign --force --sign - {} \;
+          codesign --force --sign - --entitlements App/Mac.entitlements "$APP"
+          swift scripts/ecran.swift || true
+          photo() {
+            nom=$1; shift
+            "$APP/Contents/MacOS/Zapelio" -AppleLanguages "(fr)" -AppleLocale fr_FR -demo -vitrine "$@" >/dev/null 2>&1 &
+            pid=$!; sleep 12
+            screencapture -x "captures/vitrine-mac-$nom.png"
+            kill $pid; wait $pid || true
+          }
+          photo accueil
+          photo films -ecran=Films
+          photo direct -ecran=Direct
+          photo guide "-ecran=Guide et replay"
+          photo replay "-ecran=Guide et replay" -demoReplay -demoPremium
+          photo chaine "-ecran=Guide et replay" -demoChaine -demoPremium
+      - name: Images dans le journal
+        if: always()
+        run: |
+          for f in captures/*.png; do
+            sips -g pixelWidth -g pixelHeight "$f" | tail -2
+            sips -s format jpeg -s formatOptions 85 "$f" --out grande.jpg >/dev/null
+            echo "CAPTURE:$(basename "$f" .png):$(base64 -i grande.jpg | tr -d '\n')"
+          done
+
+  perso:
+    # Le dépôt est public : le zip ne sort d'ici que chiffré, et seul le demandeur a la clé.
+    if: ${{ inputs.perso && inputs.perso != 'effacer' }}
+    runs-on: ${{ inputs.machine || 'macos-15' }}
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: paquets
+          key: vlc-${{ hashFiles('Package.swift') }}
+      - name: Compiler pour Mac (Intel et Apple silicon)
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)"
+          for c in Debug Release; do
+            xcodebuild -project Zapline.xcodeproj -scheme Zapline -configuration $c -destination 'generic/platform=macOS' -derivedDataPath build -clonedSourcePackagesDirPath paquets ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" 'OTHER_SWIFT_FLAGS=$(inherited) -DZAP_OUVERT' -quiet
+            APP=build/Build/Products/$c/Zapelio.app
+            [ $c = Debug ] && cp Tests/Media/demo.* "$APP/Contents/Resources/"
+            find "$APP/Contents/Frameworks" -maxdepth 1 -name '*.framework' -exec codesign --force --sign - {} \;
+            find "$APP/Contents/MacOS" -name '*.dylib' -exec codesign --force --sign - {} \;
+            codesign --force --sign - --entitlements App/Mac.entitlements "$APP"
+            codesign --verify --deep --strict "$APP"
+          done
+          lipo -archs "$APP/Contents/MacOS/Zapelio"
+      - name: Vérifier que Premium est ouvert
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory Tests/Media >/dev/null 2>&1 &
+          build/Build/Products/Debug/Zapelio.app/Contents/MacOS/Zapelio -AppleLanguages "(fr)" -demo -ecran=Réglages -essaiListe=http://127.0.0.1:8765/liste.m3u > essai.log 2>&1 &
+          pid=$!; sleep 25; kill $pid || true
+          grep -E "ESSAI LISTE|personnelle" essai.log
+          grep -q "ESSAI LISTE ajoutée, 2 listes" essai.log
+          build/Build/Products/Release/Zapelio.app/Contents/MacOS/Zapelio > vrai.log 2>&1 &
+          pid=$!; sleep 15; kill -0 $pid; kill $pid
+          grep "personnelle" vrai.log
+      - name: Chiffrer et déposer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CERTIFICAT: ${{ inputs.perso }}
+        run: |
+          ditto -c -k --keepParent build/Build/Products/Release/Zapelio.app perso.zip
+          printf '%s' "$CERTIFICAT" | base64 -D > cert.pem
+          openssl smime -encrypt -aes256 -binary -outform DER -in perso.zip -out Zapelio.chiffre cert.pem
+          gh release delete temporaire --cleanup-tag --yes 2>/dev/null || true
+          gh release create temporaire Zapelio.chiffre --prerelease --latest=false --target "$GITHUB_SHA" --title "Fichier technique temporaire" --notes "Fichier chiffré, inutilisable sans sa clé. Il sera retiré."
+
+  effacer:
+    if: ${{ inputs.perso == 'effacer' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release delete temporaire --cleanup-tag --yes --repo "$GITHUB_REPOSITORY"
