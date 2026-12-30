@@ -544,13 +544,15 @@ public final class AppModel: ObservableObject {
             }
         }
         var xml = "<tv>"
-        let base = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 / 3600).rounded(.down) * 3600 - 4 * 3600)
+        // Jamais avant minuit : sinon, la nuit, ce programme recouvrirait la soirée d'hier.
+        let midnight = Calendar.current.startOfDay(for: Date())
+        let base = max(Date(timeIntervalSince1970: (Date().timeIntervalSince1970 / 3600).rounded(.down) * 3600 - 4 * 3600), midnight)
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(identifier: "UTC")
         formatter.dateFormat = "yyyyMMddHHmmss"
         for index in names.indices {
-            var start = base.addingTimeInterval(Double(index % 4) * 600)
+            var start = base == midnight ? base : base.addingTimeInterval(Double(index % 4) * 600)
             for slot in 0..<14 {
                 let minutes: Int = 30 + (index * 7 + slot * 5) % 4 * 20
                 let end = start.addingTimeInterval(TimeInterval(minutes * 60))
