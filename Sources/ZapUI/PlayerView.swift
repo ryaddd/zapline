@@ -471,7 +471,7 @@ struct PlayerView: View {
         press(123, NSLeftArrowFunctionKey)
         await wait(12)
         note("reculer")
-        guard let slider = NSApp.windows.compactMap(\.contentView).flatMap(sliders).first(where: { $0.maxValue > 100 }), let window = slider.window else { return note("sans barre") }
+        guard let slider = NSApp.windows.compactMap(\.contentView).flatMap(sliders).max(by: { $0.bounds.width < $1.bounds.width }), let window = slider.window else { return note("sans barre") }
         let place = slider.convert(NSPoint(x: slider.bounds.width * 0.4, y: slider.bounds.midY), to: nil)
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             if let event = NSEvent.mouseEvent(with: type, location: place, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
