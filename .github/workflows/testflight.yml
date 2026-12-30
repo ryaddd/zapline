@@ -20,7 +20,7 @@ on:
       achat:
         description: S'occuper seulement de l'achat Premium, sans envoyer de version
         type: choice
-        options: ["non", voir, creer]
+        options: ["non", voir, creer, fiche]
         default: "non"
       prix:
         description: Prix de Premium en France, en euros
@@ -43,7 +43,7 @@ jobs:
       - uses: actions/checkout@v4
       - env:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-        run: ruby scripts/achat.rb
+        run: ruby scripts/${{ inputs.achat == 'fiche' && 'fiche' || 'achat' }}.rb
 
   envoi:
     if: inputs.achat == 'non'
