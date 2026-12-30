@@ -77,6 +77,11 @@ def remplir(app)
   jamais = %w[alcoholTobaccoOrDrugUseOrReferences contests gamblingSimulated gunsOrOtherWeapons medicalOrTreatmentInformation profanityOrCrudeHumor sexualContentGraphicAndNudity
               sexualContentOrNudity horrorOrFearThemes matureOrSuggestiveThemes violenceCartoonOrFantasy violenceRealisticProlongedGraphicOrSadistic violenceRealistic]
   modifier('ageRatingDeclarations', age['id'], non.to_h { |q| [q, false] }.merge(jamais.to_h { |q| [q, 'NONE'] }), nom: 'âge')
+  # Questions ajoutées par Apple : on ne connaît pas d'avance la forme de réponse attendue.
+  %w[sharedLocation datingAndRelationships socialMediaAgeRestricted].each do |q|
+    recu = [false, 'NONE'].find { |v| ecrire(:Patch, "ageRatingDeclarations/#{age['id']}", { data: { type: 'ageRatingDeclarations', id: age['id'], attributes: { q => v } } }) }
+    puts "âge #{q} : #{recu.nil? ? "REFUS #{$refus}" : recu}"
+  end
 
   beta = lire("apps/#{id}/betaAppReviewDetail")['attributes']
   liste = beta['notes'].to_s[%r{https?://\S+}].to_s.sub(/[.,;)»]+\z/, '')
