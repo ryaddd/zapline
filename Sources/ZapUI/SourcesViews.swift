@@ -195,6 +195,7 @@ struct SettingsView: View {
             SwiftUI.Section("Aide") {
                 SupportButton()
                 Text("Tes listes et tes mots de passe ne sont jamais joints au message.").font(.footnote).foregroundStyle(Theme.secondary)
+                Link("Confidentialité", destination: URL(string: "https://github.com/ryaddd/zapline/blob/main/CONFIDENTIALITE.md")!)
             }
             SwiftUI.Section("Catégories de chaînes affichées") {
                 ForEach(model.channelGroups, id: \.self) { group in
