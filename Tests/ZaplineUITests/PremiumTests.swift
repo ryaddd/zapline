@@ -162,6 +162,11 @@ final class PremiumTests: XCTestCase {
         XCTAssertTrue(app.buttons["Copier l'adresse"].waitForExistence(timeout: 10), "Aucune adresse proposée")
         photo("aide")
         tap("Copier l'adresse")
+        if !app.buttons["Confidentialité"].isHittable { app.swipeUp() }
+        tap("Confidentialité")
+        XCTAssertTrue(app.staticTexts["L'achat Premium"].waitForExistence(timeout: 10), "La politique de confidentialité ne s'ouvre pas")
+        photo("confidentialite")
+        tap("Fermer")
     }
 
     func testPremiumPlusieursListes() {
