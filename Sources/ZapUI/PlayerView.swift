@@ -73,6 +73,9 @@ struct PlayerView: View {
                 }
             }
             if ProcessInfo.processInfo.arguments.contains("-demoCommandes") { keepsControls = true }
+            #if os(macOS)
+            if ProcessInfo.processInfo.arguments.contains("-essaiReplay") { Task { await tryReplay() } }
+            #endif
             if ProcessInfo.processInfo.arguments.contains("-demoPleinEcran") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { fullScreen.toggle() }
             }
@@ -440,6 +443,44 @@ struct PlayerView: View {
         controller.fit = controller.fit == .fit ? .fill : .fit
         #endif
     }
+
+    #if DEBUG && os(macOS)
+    /// Essai automatique : se déplace dans un replay avec le vrai clavier et la vraie barre, et note où l'on arrive.
+    private func tryReplay() async {
+        func note(_ step: String) { NSLog("%@", "ESSAI REPLAY \(step) \(Int(controller.clock.position)) \(controller.phase)") }
+        func wait(_ seconds: Double) async { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
+        func press(_ code: UInt16, _ scalar: Int) {
+            guard let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeKey }) else { return note("sans fenêtre") }
+            let text = String(UnicodeScalar(scalar)!)
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                if let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [.function, .numericPad], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                windowNumber: window.windowNumber, context: nil, characters: text, charactersIgnoringModifiers: text,
+                                                isARepeat: false, keyCode: code) { NSApp.postEvent(event, atStart: false) }
+            }
+        }
+        func sliders(in view: NSView) -> [NSSlider] { ((view as? NSSlider).map { [$0] } ?? []) + view.subviews.flatMap(sliders) }
+
+        NSApp.activate(ignoringOtherApps: true)
+        for _ in 0..<40 where controller.clock.position < 2 || controller.phase != .playing { await wait(1) }
+        note("départ")
+        press(124, NSRightArrowFunctionKey)
+        await wait(0.2)
+        press(124, NSRightArrowFunctionKey)
+        await wait(12)
+        note("avancer")
+        press(123, NSLeftArrowFunctionKey)
+        await wait(12)
+        note("reculer")
+        guard let slider = NSApp.windows.compactMap(\.contentView).flatMap(sliders).first(where: { $0.maxValue > 100 }), let window = slider.window else { return note("sans barre") }
+        let place = slider.convert(NSPoint(x: slider.bounds.width * 0.4, y: slider.bounds.midY), to: nil)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            if let event = NSEvent.mouseEvent(with: type, location: place, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                              context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { NSApp.postEvent(event, atStart: false) }
+        }
+        await wait(12)
+        note("barre")
+    }
+    #endif
 
     /// Échap ferme d'abord la liste, puis le plein écran, puis la vidéo.
     private func escape() {

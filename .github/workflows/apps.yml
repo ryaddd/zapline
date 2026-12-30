@@ -299,6 +299,15 @@ jobs:
           photo mac-chaine -demo "-ecran=Guide et replay" -demoChaine
           (cd Tests/Media && python3 -m http.server 8765 >/dev/null 2>&1 &)
           curl -s --max-time 5 --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8765/demo.mp4
+          # Se déplacer dans un replay sans durée : clavier, puis barre.
+          build/Build/Products/Debug/Zapelio.app/Contents/MacOS/Zapelio -demo -demoPremium -demoCommandes -essaiReplay -demoReplayServeur=http://127.0.0.1:8765/live/tnt.ts > replay.log 2>&1 &
+          pid=$!
+          for i in $(seq 90); do grep -qE "ESSAI REPLAY (barre|sans)" replay.log && break; sleep 1; done
+          screencapture -x captures/mac-replay-avance.png || true
+          kill $pid; wait $pid || true
+          grep "ESSAI REPLAY" replay.log
+          awk '/ESSAI REPLAY/ { for (i = 1; i <= NF; i++) if ($i == "REPLAY") { p[$(i+1)] = $(i+2); e[$(i+1)] = $(i+3) } }
+               END { exit !(p["avancer"] >= 120 && p["avancer"] < 180 && p["reculer"] >= 60 && p["reculer"] < 125 && p["barre"] > 1800 && p["barre"] < 4000 && e["barre"] == "playing") }' replay.log
           photo mac-hors-ligne -demo -essaiTelechargement=http://127.0.0.1:8765/demo.mp4
           grep ESSAI mac-hors-ligne.log
           grep -q "ESSAI done $(stat -f %z Tests/Media/demo.mp4)" mac-hors-ligne.log
