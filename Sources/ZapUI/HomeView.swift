@@ -6,6 +6,8 @@ import ZapCore
 struct HomeView: View {
     @EnvironmentObject private var model: AppModel
     @State private var choosing = false
+    /// Le titre que l'on s'apprête à retirer de « Reprendre ».
+    @State private var removing: AppModel.StartedItem?
     let open: (Section) -> Void
 
     var body: some View {
@@ -151,6 +153,8 @@ struct HomeView: View {
 
     // MARK: - Plus bas
 
+    private var isRemoving: Binding<Bool> { Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }) }
+
     @ViewBuilder private var resume: some View {
         let started = model.startedItems
         if !started.isEmpty {
@@ -166,7 +170,26 @@ struct HomeView: View {
                     }
                     .buttonStyle(.plain)
                     .frame(width: 120)
+                    .overlay(alignment: .topTrailing) {
+                        Button { removing = item } label: {
+                            Image(systemName: "xmark")
+                                .font(.caption.bold())
+                                .foregroundStyle(.white)
+                                .frame(width: 26, height: 26)
+                                .background(.black.opacity(0.65), in: Circle())
+                                .padding(6)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Retirer \(item.title) de Reprendre")
+                    }
                 }
+            }
+            .confirmationDialog("Retirer « \(removing?.title ?? "") » de Reprendre ?", isPresented: isRemoving, titleVisibility: .visible, presenting: removing) { item in
+                Button("Retirer", role: .destructive) { model.stopResuming(item.id) }
+                Button("Annuler", role: .cancel) {}
+            } message: { _ in
+                Text("Si tu le relances un jour, il reprendra du début.")
             }
         }
     }

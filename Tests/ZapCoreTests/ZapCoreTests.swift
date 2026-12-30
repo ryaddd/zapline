@@ -349,6 +349,20 @@ final class GuideTests: XCTestCase {
 }
 
 final class LibraryTests: XCTestCase {
+    func testStopResuming() {
+        var library = UserLibrary()
+        for (id, series, position) in [("e1", "s", 2390.0), ("e2", "s", 600), ("e3", "s", 60), ("f1", "autre", 600)] {
+            library.startedEpisodes[id] = StartedEpisode(episode: Episode(id: id, season: 1, number: 1, title: id, locator: .xtreamEpisode(id: id, ext: "mp4")), seriesID: series)
+            library.record(id, position: position, duration: 2400)
+        }
+        library.record("film", position: 600, duration: 6000)
+        library.stopResuming("e2")
+        XCTAssertEqual(Set(library.continueWatching), ["f1", "film"], "Toute la série part, le reste ne bouge pas")
+        XCTAssertEqual(library.progress["e1"]?.isFinished, true, "Un épisode terminé reste coché")
+        library.stopResuming("film")
+        XCTAssertEqual(library.continueWatching, ["f1"])
+    }
+
     func testProgressFavoritesAndForget() throws {
         var library = UserLibrary()
         library.record("a", position: 600, duration: 6000, now: Date(timeIntervalSince1970: 1))

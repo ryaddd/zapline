@@ -76,6 +76,19 @@ public struct UserLibrary: Codable, Sendable {
         progress.filter { !$0.value.isFinished }.sorted { $0.value.updatedAt > $1.value.updatedAt }.map(\.key)
     }
 
+    /// Retire un titre de « Reprendre ». Pour une série, tous ses épisodes en cours partent, sinon le précédent prendrait
+    /// sa place ; les épisodes terminés restent cochés.
+    public mutating func stopResuming(_ id: String) {
+        var ids: Set<String> = [id]
+        if let series = startedEpisodes[id]?.seriesID {
+            ids.formUnion(startedEpisodes.filter { $0.value.seriesID == series }.keys)
+        }
+        for id in ids where progress[id]?.isFinished != true {
+            progress[id] = nil
+            startedEpisodes[id] = nil
+        }
+    }
+
     public mutating func forget(source id: UUID) {
         if activeSource == id { activeSource = nil }
         let prefix = id.uuidString + "/"

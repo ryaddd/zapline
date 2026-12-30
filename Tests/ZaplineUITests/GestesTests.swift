@@ -41,6 +41,24 @@ final class GestesTests: XCTestCase {
         print("CAPTURE:\(name):\(data.base64EncodedString())")
     }
 
+    func testRetirerDeReprendre() {
+        let app = launch()
+        let cross = app.buttons["Retirer Les îles de Reprendre"].firstMatch
+        XCTAssertTrue(button("Séries", in: app).waitForExistence(timeout: 20))
+        for _ in 0..<6 where !(cross.exists && cross.isHittable) { app.swipeUp() }
+        XCTAssertTrue(cross.isHittable, "La croix n'est pas visible")
+        photo("reprendre-avant")
+        cross.tap()
+        let confirm = app.buttons["Retirer"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        sleep(1)
+        photo("reprendre-question")
+        confirm.tap()
+        XCTAssertTrue(cross.waitForNonExistence(timeout: 5), "La série est restée, ou son autre épisode a pris sa place")
+        XCTAssertTrue(app.staticTexts["Reprendre"].exists)
+        photo("reprendre-apres")
+    }
+
     func testBouquetsPageDirectCouche() {
         let app = launch("-ecran=Direct", "-demoBouquets")
         XCUIDevice.shared.orientation = .landscapeLeft

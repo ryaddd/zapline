@@ -371,6 +371,11 @@ public final class AppModel: ObservableObject {
         saveLibrary()
     }
 
+    func stopResuming(_ id: String) {
+        library.stopResuming(id)
+        saveLibrary()
+    }
+
     private func saveLibrary() { save(library, as: "library.json") }
 
     // MARK: - Lecture
@@ -607,6 +612,11 @@ public final class AppModel: ObservableObject {
         for index in [0, 2, 3] { library.favorites.append(list[index].id) }
         rebuild()
         for (index, position) in [(1, 2400.0), (3, 900.0)] { library.record(movies[index].id, position: position, duration: 5400) }
+        // Deux épisodes en cours de la même série.
+        for episode in series[0].episodes.prefix(2) {
+            library.startedEpisodes[episode.id] = StartedEpisode(episode: episode, seriesID: series[0].id)
+            library.record(episode.id, position: 600, duration: 2400)
+        }
         var queue = DownloadQueue()
         for number in 1...3 {
             queue.add(DownloadItem(episode: Episode(id: "d\(number)", season: 1, number: number, title: ["Pilote", "La traversée", "Retour"][number - 1],
