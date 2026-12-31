@@ -14,6 +14,8 @@ public struct WatchProgress: Codable, Hashable, Sendable {
     public var fraction: Double { duration > 0 ? min(1, position / duration) : 0 }
     /// Le générique de fin compte comme vu.
     public var isFinished: Bool { fraction > 0.94 }
+    /// Épisode proposé à la suite d'un autre, pas encore commencé.
+    public var isUpNext: Bool { duration == 0 }
 }
 
 /// Un épisode commencé, avec de quoi le relancer depuis l'accueil.
@@ -62,12 +64,34 @@ public struct UserLibrary: Codable, Sendable {
 
     public mutating func record(_ id: String, position: Double, duration: Double, now: Date = Date()) {
         guard duration > 60, position > 15 else { return }
-        progress[id] = WatchProgress(position: position, duration: duration, updatedAt: now)
+        let saved = WatchProgress(position: position, duration: duration, updatedAt: now)
+        progress[id] = saved
+        // On regarde un autre épisode de la série : celui qui attendait son tour laisse la place.
+        if !saved.isFinished, let series = startedEpisodes[id]?.seriesID { dropUpNext(of: series, except: id) }
+    }
+
+    /// Met dans « Reprendre » l'épisode qui suit celui qu'on vient de finir. Déjà commencé, il repasse devant ; déjà vu, il
+    /// garde sa coche.
+    public mutating func queueNext(_ episode: Episode, seriesID: String, now: Date = Date()) {
+        dropUpNext(of: seriesID, except: episode.id)
+        if let saved = progress[episode.id] {
+            if !saved.isFinished { progress[episode.id]?.updatedAt = now }
+            return
+        }
+        startedEpisodes[episode.id] = StartedEpisode(episode: episode, seriesID: seriesID)
+        progress[episode.id] = WatchProgress(position: 0, duration: 0, updatedAt: now)
+    }
+
+    private mutating func dropUpNext(of series: String, except kept: String) {
+        for (id, started) in startedEpisodes where started.seriesID == series && id != kept && progress[id]?.isUpNext == true {
+            progress[id] = nil
+            startedEpisodes[id] = nil
+        }
     }
 
     /// Où reprendre : rien si presque terminé.
     public func resumePosition(_ id: String) -> Double? {
-        guard let saved = progress[id], !saved.isFinished else { return nil }
+        guard let saved = progress[id], !saved.isFinished, !saved.isUpNext else { return nil }
         return saved.position
     }
 

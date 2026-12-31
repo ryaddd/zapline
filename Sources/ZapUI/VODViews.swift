@@ -304,7 +304,7 @@ struct SeriesDetailView: View {
                     if let plot = episode.plot {
                         Text(plot).font(.caption).foregroundStyle(Theme.secondary).lineLimit(2).multilineTextAlignment(.leading)
                     }
-                    if let progress, !progress.isFinished { ThinProgress(value: progress.fraction) }
+                    if let progress, !progress.isFinished, !progress.isUpNext { ThinProgress(value: progress.fraction) }
                 }
                 Spacer(minLength: 0)
                 Image(systemName: progress?.isFinished == true ? "checkmark.circle.fill" : "play.circle").font(.title2).foregroundStyle(Theme.accent)

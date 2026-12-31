@@ -132,6 +132,25 @@ final class GestesTests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [started], timeout: 20), .completed, "L'épisode suivant ne démarre pas")
     }
 
+    /// Fermé au générique, l'épisode laisse le suivant dans « Reprendre », et la croix le retire.
+    func testSuiteDansReprendre() {
+        let app = launch("-demoEpisode", "-demoCommandes", "-demoLongue")
+        XCTAssertTrue(button("Annuler", in: app).waitForExistence(timeout: 80))
+        button("Annuler", in: app).tap()
+        button("Fermer", in: app).tap()
+        let next = app.buttons.matching(NSPredicate(format: "label CONTAINS 'À suivre · S1 É3'")).firstMatch
+        XCTAssertTrue(button("Séries", in: app).waitForExistence(timeout: 20))
+        for _ in 0..<6 where !(next.exists && next.isHittable) { app.swipeUp() }
+        photo("reprendre-suite")
+        XCTAssertTrue(next.isHittable, "L'épisode suivant n'est pas dans Reprendre")
+        app.buttons["Retirer Les îles de Reprendre"].firstMatch.tap()
+        let confirm = app.buttons["Retirer"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        sleep(1)
+        confirm.tap()
+        XCTAssertTrue(next.waitForNonExistence(timeout: 5), "La croix ne le retire pas")
+    }
+
     func testAnnulerEpisodeSuivant() {
         let app = launch("-demoEpisode", "-demoCommandes")
         let cancel = button("Annuler", in: app)

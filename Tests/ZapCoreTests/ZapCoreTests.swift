@@ -363,6 +363,36 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(library.continueWatching, ["f1"])
     }
 
+    func testNextEpisodeInContinueWatching() throws {
+        let episodes = (1...3).map { Episode(id: "e\($0)", season: 1, number: $0, title: "\($0)", locator: .xtreamEpisode(id: "\($0)", ext: "mp4")) }
+        var library = UserLibrary()
+        func watch(_ index: Int, to position: Double) {
+            library.startedEpisodes[episodes[index].id] = StartedEpisode(episode: episodes[index], seriesID: "s")
+            library.record(episodes[index].id, position: position, duration: 2400)
+        }
+        watch(0, to: 2390)
+        library.queueNext(episodes[1], seriesID: "s")
+        XCTAssertEqual(library.continueWatching, ["e2"])
+        XCTAssertNil(library.resumePosition("e2"), "Il part du début")
+        library = try JSONDecoder().decode(UserLibrary.self, from: JSONEncoder().encode(library))
+        library.record("e1", position: 2395, duration: 2400)
+        XCTAssertEqual(library.continueWatching, ["e2"], "La fin du générique ne l'enlève pas")
+
+        library.stopResuming("e2")
+        XCTAssertEqual(library.continueWatching, [], "La croix le retire")
+        XCTAssertEqual(library.progress["e1"]?.isFinished, true)
+
+        library.queueNext(episodes[1], seriesID: "s")
+        watch(2, to: 600)
+        XCTAssertEqual(library.continueWatching, ["e3"], "Un autre épisode commencé prend sa place")
+        watch(1, to: 2390)
+        library.queueNext(episodes[2], seriesID: "s")
+        XCTAssertEqual(library.resumePosition("e3"), 600, "Déjà commencé, il garde sa position")
+        watch(2, to: 2390)
+        library.queueNext(episodes[2], seriesID: "s")
+        XCTAssertEqual(library.continueWatching, [], "Déjà vu, il garde sa coche")
+    }
+
     func testProgressFavoritesAndForget() throws {
         var library = UserLibrary()
         library.record("a", position: 600, duration: 6000, now: Date(timeIntervalSince1970: 1))

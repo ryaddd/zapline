@@ -350,7 +350,9 @@ public final class AppModel: ObservableObject {
                 })
             } else if let started = library.startedEpisodes[id], let show = seriesByID[started.seriesID] {
                 let episode = started.episode
-                items.append(StartedItem(id: id, title: show.title, detail: "S\(episode.season) É\(episode.number)", poster: show.poster,
+                let place = "S\(episode.season) É\(episode.number)"
+                let isUpNext = library.progress[id]?.isUpNext == true
+                items.append(StartedItem(id: id, title: show.title, detail: isUpNext ? "À suivre · \(place)" : place, poster: show.poster,
                                          fraction: fraction) { [weak self] in self?.play(episode, of: show) })
             }
         }
@@ -367,8 +369,30 @@ public final class AppModel: ObservableObject {
     }
 
     func record(_ id: String, position: Double, duration: Double) {
-        library.record(id, position: position, duration: duration)
+        #if DEBUG
+        // La vidéo d'essai dure 30 secondes, trop peu pour être retenue.
+        let scale: Double = ProcessInfo.processInfo.arguments.contains("-demoLongue") ? 100 : 1
+        #else
+        let scale: Double = 1
+        #endif
+        let wasFinished = library.progress[id]?.isFinished == true
+        library.record(id, position: position * scale, duration: duration * scale)
+        // Une seule fois par épisode fini : la suite retirée avec la croix ne revient pas.
+        if !wasFinished, library.progress[id]?.isFinished == true { queueNext(after: id) }
         saveLibrary()
+    }
+
+    private func queueNext(after id: String) {
+        guard let seriesID = library.startedEpisodes[id]?.seriesID, let show = seriesByID[seriesID] else { return }
+        if let list = episodesBySeries[seriesID] {
+            if let next = list.neighbour(1, of: id) { library.queueNext(next, seriesID: seriesID) }
+            return
+        }
+        Task {
+            guard let next = try? await episodes(of: show).neighbour(1, of: id), library.progress[id]?.isFinished == true else { return }
+            library.queueNext(next, seriesID: seriesID)
+            saveLibrary()
+        }
     }
 
     func stopResuming(_ id: String) {
