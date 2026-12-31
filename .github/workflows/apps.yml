@@ -22,7 +22,7 @@ on:
       machine:
         description: Sorte de machine Mac, si l'une se fait trop attendre
         type: choice
-        options: [macos-15, macos-26]
+        options: [macos-15, macos-26, macos-15-intel]
         default: macos-15
       vitrine:
         description: Seulement les images de la fiche App Store
