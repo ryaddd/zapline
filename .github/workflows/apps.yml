@@ -481,7 +481,7 @@ jobs:
         run: |
           python3 -m http.server 8765 --bind 127.0.0.1 --directory Tests/Media >/dev/null 2>&1 &
           build/Build/Products/Debug/Zapelio.app/Contents/MacOS/Zapelio -AppleLanguages "(fr)" -demo -ecran=Réglages -essaiListe=http://127.0.0.1:8765/liste.m3u > essai.log 2>&1 &
-          pid=$!; sleep 25; kill $pid || true
+          pid=$!; for i in $(seq 24); do grep -q "ESSAI LISTE" essai.log && break; sleep 5; done; echo "attente : $i x 5 s"; kill $pid || true
           grep -E "ESSAI LISTE|personnelle" essai.log
           grep -q "ESSAI LISTE ajoutée, 2 listes" essai.log
           build/Build/Products/Release/Zapelio.app/Contents/MacOS/Zapelio > vrai.log 2>&1 &
