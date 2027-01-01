@@ -1,17 +1,7 @@
 # La fiche de l'App Store : montre où elle en est chez Apple. Sans ENVOYER=true, ne change rien.
 # Le journal est public : aucune coordonnée n'y est écrite, seulement « rempli » ou « vide ».
-require_relative 'apple'
-$jeton = jeton(ENV.fetch('ASC_KEY_P8'), ENV.fetch('ASC_KEY_ID'), ENV.fetch('ASC_ISSUER_ID'))
+require_relative 'outils'
 
-# Comme `appel`, mais une réponse d'erreur n'arrête pas la lecture.
-def lire(chemin)
-  uri = URI("https://api.appstoreconnect.apple.com#{chemin.start_with?('/') ? '' : '/v1/'}#{chemin}")
-  reponse = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |h| h.get(uri.request_uri, 'Authorization' => "Bearer #{$jeton}") }
-  json = JSON.parse(reponse.body.to_s.empty? ? '{}' : reponse.body)
-  return json['data'] if reponse.is_a?(Net::HTTPSuccess)
-  puts "  (#{chemin.split('?').first} : #{reponse.code} #{json['errors']&.map { |e| e['detail'] }&.join(' / ')})"
-  nil
-end
 present = ->(v) { v.to_s.strip.empty? ? 'vide' : 'rempli' }
 
 
@@ -28,24 +18,6 @@ NOTE = "Zapelio est un lecteur : il ne contient et ne propose aucun contenu. Pou
        "par l'utilisateur, jamais un service tiers comme YouTube. Le replay dépend du serveur de l'utilisateur.\n\n" \
        "Zapelio is a media player. It ships with no content. To test it: Réglages (Settings), Ajouter une source (Add a source), then the demo playlist above. " \
        "The in-app purchase is in Réglages, Découvrir Premium. Downloads only apply to files from the user's own playlist, never from third-party services."
-
-# Rend true ou le message d'Apple, sans arrêter le reste.
-def ecrire(methode, chemin, corps)
-  uri = URI("https://api.appstoreconnect.apple.com#{chemin.start_with?('/') ? '' : '/v1/'}#{chemin}")
-  requete = Net::HTTP.const_get(methode).new(uri, 'Authorization' => "Bearer #{$jeton}", 'Content-Type' => 'application/json')
-  requete.body = corps.to_json
-  reponse = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |h| h.request(requete) }
-  json = JSON.parse(reponse.body.to_s.empty? ? '{}' : reponse.body)
-  return json['data'] || true if reponse.is_a?(Net::HTTPSuccess)
-  $refus = json['errors']&.map { |e| e['detail'] }&.join(' / ')
-  nil
-end
-def modifier(type, id, attributs, liens = nil, nom: type)
-  corps = { data: { type: type, id: id, attributes: attributs } }
-  corps[:data][:relationships] = liens if liens
-  puts ecrire(:Patch, "#{type}/#{id}", corps) ? "OK #{nom}" : "REFUS #{nom} : #{$refus}"
-end
-def lien(type, id) = { data: { type: type, id: id } }
 
 # Réserve une place, envoie les octets, puis confirme.
 def deposer(type, fichier, parent)
