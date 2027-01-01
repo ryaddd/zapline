@@ -64,7 +64,10 @@ final class GestesTests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         XCTAssertTrue(button("Bouquet 01", in: app).waitForExistence(timeout: 20) || button("Toutes", in: app).exists)
         let last = button("Bouquet 40", in: app)
-        scroll(to: last, at: 0.2, in: app)
+        // Sur iPad, le menu de l'app occupe le bord gauche : on vise la colonne des bouquets elle-même.
+        photo("bouquets-avant")
+        let first = button("Bouquet 01", in: app)
+        scroll(to: last, at: first.frame.midX / app.frame.width, in: app)
         last.tap()
         XCTAssertTrue(app.staticTexts["Chaîne 40"].waitForExistence(timeout: 5))
         photo("geste-direct-couche")
