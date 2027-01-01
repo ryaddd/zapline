@@ -1,9 +1,8 @@
 # Après la première sortie. ACTION :
 #   misajour  : prépare la version du projet sur la fiche iPhone et iPad, sans l'envoyer à Apple ;
 #   soumettre : envoie cette version à la vérification d'Apple ;
-#   codes     : crée un code Premium gratuit pour deux personnes. Le journal est public : le code n'y sort que chiffré.
+#   codes     : crée des codes Premium gratuits à donner. Le journal est public : ils n'y sortent que chiffrés.
 require_relative 'outils'
-require 'securerandom'
 
 MODIFIABLES = %w[PREPARE_FOR_SUBMISSION DEVELOPER_REJECTED REJECTED METADATA_REJECTED INVALID_BINARY].freeze
 VERSION = File.read('Zapline.xcodeproj/project.pbxproj')[/MARKETING_VERSION = ([\d.]+);/, 1]
@@ -75,13 +74,24 @@ def codes
     abort "::error::Offre refusée : #{$refus}" unless offre
   end
   puts "OFFRE #{offre['attributes'].inspect}"
-  code = "ZAPELIO#{Array.new(8) { 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[SecureRandom.random_number(32)] }.join}"
-  puts "::add-mask::#{code}"
-  recu = ecrire(:Post, 'inAppPurchaseOfferCodeCustomCodes', { data: { type: 'inAppPurchaseOfferCodeCustomCodes', attributes: { customCode: code, numberOfCodes: 2 },
-                                                                     relationships: { offerCode: lien('inAppPurchaseOfferCodes', offre['id']) } } })
-  abort "::error::Code refusé : #{$refus.to_s.gsub(code, '…')}" unless recu
-  puts "CODE #{recu['attributes'].reject { |k, _| k == 'customCode' }.inspect}"
-  puts "CHIFFRE #{Base64.strict_encode64(certificat.public_key.public_encrypt(code))}"
+  # Apple impose au moins 500 codes : à usage unique, ceux qui ne sont pas donnés ne servent à personne.
+  lot = (lire("inAppPurchaseOfferCodes/#{offre['id']}/oneTimeUseCodes") || []).find { |l| l['attributes']['active'] } ||
+        ecrire(:Post, 'inAppPurchaseOfferCodeOneTimeUseCodes', { data: { type: 'inAppPurchaseOfferCodeOneTimeUseCodes', attributes: { numberOfCodes: 500, expirationDate: (Time.now + 170 * 86_400).strftime('%Y-%m-%d') },
+                                                                         relationships: { offerCode: lien('inAppPurchaseOfferCodes', offre['id']) } } })
+  abort "::error::Codes refusés : #{$refus}" unless lot
+  puts "LOT #{lot['attributes'].inspect}"
+  uri = URI("https://api.appstoreconnect.apple.com/v1/inAppPurchaseOfferCodeOneTimeUseCodes/#{lot['id']}/values")
+  liste = []
+  12.times do
+    r = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |h| h.get(uri.request_uri, 'Authorization' => "Bearer #{$jeton}", 'Accept' => 'text/csv') }
+    liste = r.body.to_s.scan(/\b[A-Z0-9]{12,24}\b/) if r.is_a?(Net::HTTPSuccess)
+    break if liste.any?
+    puts "  codes pas encore prêts (#{r.code})"
+    sleep 10
+  end
+  abort '::error::Codes illisibles' if liste.empty?
+  puts "#{liste.size} codes reçus"
+  puts "CHIFFRE #{Base64.strict_encode64(certificat.public_key.public_encrypt(liste.first(6).join(' ')))}"
 end
 
 case ENV.fetch('ACTION')
