@@ -20,10 +20,10 @@ on:
       achat:
         description: S'occuper seulement de l'achat Premium, sans envoyer de version
         type: choice
-        options: ["non", voir, creer, fiche, remplir, misajour, soumettre, codes]
+        options: ["non", voir, creer, fiche, remplir, misajour, soumettre, codes, avis]
         default: "non"
       certificat:
-        description: Pour « codes », certificat (base64) avec lequel chiffrer le code dans le journal public
+        description: Pour « codes » et « avis », certificat (base64) avec lequel chiffrer le résultat dans le journal public
         default: ""
       prix:
         description: Prix de Premium en France, en euros
@@ -49,7 +49,7 @@ jobs:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           ACTION: ${{ inputs.achat }}
           CERTIFICAT: ${{ inputs.certificat }}
-        run: ruby scripts/${{ contains(fromJSON('["misajour","soumettre","codes"]'), inputs.achat) && 'sortie' || (inputs.achat == 'fiche' || inputs.achat == 'remplir') && 'fiche' || 'achat' }}.rb
+        run: ruby scripts/${{ contains(fromJSON('["misajour","soumettre","codes","avis"]'), inputs.achat) && 'sortie' || (inputs.achat == 'fiche' || inputs.achat == 'remplir') && 'fiche' || 'achat' }}.rb
 
   envoi:
     if: inputs.achat == 'non'

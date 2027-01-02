@@ -1,4 +1,5 @@
 # Après la première sortie. ACTION :
+#   avis      : lit les avis de l'App Store et les retours TestFlight, chiffrés dans le journal public ;
 #   misajour  : prépare la version du projet sur la fiche iPhone et iPad, sans l'envoyer à Apple ;
 #   soumettre : envoie cette version à la vérification d'Apple ;
 #   codes     : crée des codes Premium gratuits à donner. Le journal est public : ils n'y sortent que chiffrés.
@@ -94,7 +95,21 @@ def codes
   puts "CHIFFRE #{Base64.strict_encode64(certificat.public_key.public_encrypt(liste.first(6).join(' ')))}"
 end
 
+def avis
+  certificat = OpenSSL::X509::Certificate.new(Base64.decode64(ENV.fetch('CERTIFICAT')))
+  tout = {
+    avis: lire("apps/#{ID}/customerReviews?sort=-createdDate&limit=200"),
+    testflight: lire("apps/#{ID}/betaFeedbackScreenshotSubmissions?limit=200"),
+    plantages: lire("apps/#{ID}/betaFeedbackCrashSubmissions?limit=200")
+  }
+  # Ni adresse ni lien d'image : seulement ce qui sert à lire le retour.
+  lisible = tout.transform_values { |l| l&.map { |x| x['attributes'].slice('rating', 'title', 'body', 'reviewerNickname', 'territory', 'createdDate', 'comment', 'deviceModel', 'osVersion', 'appPlatform') } }
+  puts "NOMBRES #{lisible.transform_values { |l| l ? l.size : 'illisible' }.inspect}"
+  puts "CHIFFRE #{Base64.strict_encode64(OpenSSL::PKCS7.encrypt([certificat], lisible.to_json, OpenSSL::Cipher.new('aes-256-cbc'), OpenSSL::PKCS7::BINARY).to_der)}"
+end
+
 case ENV.fetch('ACTION')
+when 'avis' then avis
 when 'misajour' then misajour
 when 'soumettre' then soumettre
 when 'codes' then codes
